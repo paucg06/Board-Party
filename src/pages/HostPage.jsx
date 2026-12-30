@@ -12,6 +12,7 @@ import {
   Home,
   X,
   Wifi,
+  WifiOff,
 } from 'lucide-react';
 import { getSocket } from '../utils/socket.js';
 import { sfx } from '../utils/sounds.js';
@@ -28,7 +29,32 @@ export default function HostPage({ onBackHome }) {
   const [cooldownSec, setCooldownSec] = useState(0);
   const [gamepadConnected, setGamepadConnected] = useState(false);
   const [hostDisconnected, setHostDisconnected] = useState(false);
+  const [connQuality, setConnQuality] = useState('fast'); // 'fast' | 'normal' | 'slow' | 'offline'
   const [pauseMenuOpen, setPauseMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const check = () => {
+      if (!navigator.onLine) {
+        setConnQuality('offline');
+        return;
+      }
+      const rtt = navigator.connection?.rtt;
+      if (typeof rtt === 'number' && rtt > 0) {
+        setConnQuality(rtt <= 120 ? 'fast' : rtt <= 260 ? 'normal' : 'slow');
+      } else {
+        setConnQuality('fast');
+      }
+    };
+    check();
+    const id = setInterval(check, 5000);
+    window.addEventListener('online', check);
+    window.addEventListener('offline', check);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('online', check);
+      window.removeEventListener('offline', check);
+    };
+  }, []);
   const prevPhaseRef = useRef(null);
   const prevPlayersCountRef = useRef(0);
   const roomCodeRef = useRef(null);
@@ -461,21 +487,32 @@ export default function HostPage({ onBackHome }) {
               >
                 <Home size={15} /> Inicio
               </button>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  fontSize: 12,
-                  fontWeight: 800,
-                  color: '#0369a1',
-                  background: '#e0f2fe',
-                  padding: '5px 10px',
-                  borderRadius: 999,
-                }}
-              >
-                <Wifi size={14} /> P2P Directo
-              </span>
+              {(() => {
+                const q = hostDisconnected
+                  ? { label: 'Sin Conexión', bg: '#fee2e2', fg: '#b91c1c', offline: true }
+                  : connQuality === 'slow'
+                    ? { label: 'Conexión Lenta', bg: '#fef3c7', fg: '#b45309', offline: false }
+                    : connQuality === 'normal'
+                      ? { label: 'Conexión Normal', bg: '#e0f2fe', fg: '#0369a1', offline: false }
+                      : { label: 'Conexión Rápida', bg: '#dcfce7', fg: '#15803d', offline: false };
+                return (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      fontSize: 12,
+                      fontWeight: 800,
+                      color: q.fg,
+                      background: q.bg,
+                      padding: '5px 11px',
+                      borderRadius: 999,
+                    }}
+                  >
+                    {q.offline ? <WifiOff size={14} /> : <Wifi size={14} />} {q.label}
+                  </span>
+                );
+              })()}
             </div>
 
             <div style={{ textAlign: 'center' }}>
@@ -532,9 +569,9 @@ export default function HostPage({ onBackHome }) {
               </p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
                 {[
-                  { id: 'mix', label: 'Mix', icon: Dices, activeBg: '#f59e0b' },
-                  { id: 'normal', label: 'Normal', icon: Sparkles, activeBg: '#0ea5e9' },
-                  { id: 'spicy', label: 'Solo Spicy', icon: Flame, activeBg: '#e11d48' },
+                  { id: 'mix', label: 'Mix', icon: Dices, activeBg: '#f59e0b', activeShadow: '#b45309' },
+                  { id: 'normal', label: 'Normal', icon: Sparkles, activeBg: '#0ea5e9', activeShadow: '#0369a1' },
+                  { id: 'spicy', label: 'Solo Spicy', icon: Flame, activeBg: '#e11d48', activeShadow: '#9f1239' },
                 ].map((m) => {
                   const Icon = m.icon;
                   const active = roomState.mode === m.id;
@@ -544,11 +581,11 @@ export default function HostPage({ onBackHome }) {
                       className="party-btn"
                       onClick={() => handleMode(m.id)}
                       style={{
-                        padding: '9px 6px',
+                        padding: '10px 6px',
                         fontSize: 13,
-                        background: active ? m.activeBg : '#e2e8f0',
-                        color: active ? '#fff' : '#334155',
-                        boxShadow: active ? '0 4px 0 rgba(0,0,0,0.2)' : 'none',
+                        background: active ? m.activeBg : '#f1f5f9',
+                        color: active ? '#ffffff' : '#334155',
+                        boxShadow: active ? `0 5px 0 ${m.activeShadow}` : '0 5px 0 #cbd5e1',
                       }}
                     >
                       <Icon size={15} /> {m.label}

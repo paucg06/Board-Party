@@ -47,14 +47,20 @@ h3,
   cursor: not-allowed;
 }
 
-/* High-visibility PlayStation / Smart TV D-Pad & Keyboard Focus Ring */
-.party-btn:focus,
-.party-btn:focus-visible,
-button:focus-visible {
-  outline: 4px solid #fde047 !important;
-  outline-offset: 3px;
-  box-shadow: 0 0 0 7px rgba(15, 23, 42, 0.72), 0 0 24px rgba(250, 204, 21, 0.75) !important;
-  transform: scale(1.04);
+/* Tactile Nintendo / Wii Party Button Style — clean press depression, NO yellow box on mouse click */
+.party-btn:focus {
+  outline: none;
+}
+
+.party-btn:focus-visible {
+  outline: 3px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+}
+
+.btn-neutral {
+  background: #f1f5f9;
+  color: #334155;
+  box-shadow: 0 5px 0 #cbd5e1, 0 8px 14px rgba(15, 23, 42, 0.08);
 }
 
 .btn-primary {
