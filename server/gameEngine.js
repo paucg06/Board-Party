@@ -1,5 +1,13 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { BOARD_TILES, GATE_INDICES, PLAYER_COLORS, SHOP_ITEMS, TOTAL_TILES } from '../shared/boardData.js';
 import { pickMinigame } from '../shared/minigameQuestions.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const USED_QUESTIONS_FILE = path.join(__dirname, 'usedQuestions.json');
+const ACTION_MINIGAMES = ['tap_race', 'fastest_finger', 'hot_potato', 'who_most_likely'];
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const BOT_PROFILES = [
@@ -24,6 +32,54 @@ export class GameManager {
   constructor(io) {
     this.io = io;
     this.rooms = new Map();
+    this.globalUsedQuestions = this.loadUsedQuestions();
+  }
+
+  loadUsedQuestions() {
+    try {
+      if (fs.existsSync(USED_QUESTIONS_FILE)) {
+        const arr = JSON.parse(fs.readFileSync(USED_QUESTIONS_FILE, 'utf8'));
+        if (Array.isArray(arr)) return new Set(arr);
+      }
+    } catch {
+      // ignore corrupted file
+    }
+    return new Set();
+  }
+
+  saveUsedQuestions() {
+    try {
+      fs.writeFileSync(USED_QUESTIONS_FILE, JSON.stringify([...this.globalUsedQuestions], null, 2));
+    } catch {
+      // ignore disk errors on read-only FS
+    }
+  }
+
+  endGame(code) {
+    const room = this.getRoom(code);
+    if (!room) return;
+    this.clearTimers(room);
+    room.phase = 'LOBBY';
+    room.currentPlayerIndex = 0;
+    room.turnNumber = 1;
+    room.cooldownEndsAt = null;
+    room.diceRoll = null;
+    room.moveTrace = null;
+    room.tileEvent = null;
+    room.minigame = null;
+    room.winnerId = null;
+    room.turnsSinceMinigame = 0;
+    room.returnToTurnReadyAfterMinigame = false;
+    room.players.forEach((p) => {
+      p.tileIndex = 0;
+      p.points = 0;
+      p.specialDice = null;
+      p.pendingEffects = [];
+      p.unlockedGates = [];
+      p.mood = 'idle';
+      p.expression = null;
+    });
+    this.broadcast(room);
   }
 
   createRoom(hostSocketId) {
@@ -103,11 +159,19 @@ export class GameManager {
             id: room.minigame.id,
             type: room.minigame.type,
             category: room.minigame.category,
+            isRoundMinigame: Boolean(room.minigame.isRoundMinigame),
             subjectPlayerId: room.minigame.subjectPlayerId,
             prompt: room.minigame.prompt,
             options: room.minigame.options,
-            votedPlayerIds: Object.keys(room.minigame.votes),
+            votedPlayerIds: Object.keys(room.minigame.votes || {}),
             votes: room.phase === 'MINIGAME_REVEAL' ? room.minigame.votes : undefined,
+            // Real-time state for action minigames (tap_race, fastest_finger, hot_potato)
+            taps: room.minigame.taps || undefined,
+            reflexState: room.minigame.reflexState || undefined,
+            reflexTimes: room.minigame.reflexTimes || undefined,
+            reflexFalseStarts: room.minigame.reflexFalseStarts || undefined,
+            bombState: room.minigame.bombState || undefined,
+            bombBailed: room.minigame.bombBailed || undefined,
             results: room.minigame.results || null,
             endsAt: room.minigame.endsAt,
             revealEndsAt: room.minigame.revealEndsAt || null,
@@ -148,7 +212,7 @@ export class GameManager {
     }
 
     if (room.phase !== 'LOBBY') return { error: 'La partida ya ha empezado.' };
-    if (room.players.length >= 8) return { error: 'La sala está llena (máximo 8 jugadores).' };
+    if (room.players.length >= 10) return { error: 'La sala está llena (máximo 10 jugadores).' };
 
     const cleanName = String(name || 'Jugador').trim().slice(0, 16) || 'Jugador';
     const usedColors = new Set(room.players.map((p) => p.color));
@@ -185,7 +249,7 @@ export class GameManager {
   addBot(code) {
     const room = this.getRoom(code);
     const currentBots = room ? room.players.filter((p) => p.isBot).length : 0;
-    if (!room || room.phase !== 'LOBBY' || room.players.length >= 8 || currentBots >= 7) return null;
+    if (!room || room.phase !== 'LOBBY' || room.players.length >= 10 || currentBots >= 7) return null;
 
     // Pick a RANDOM unused color so bots get varied colors every match!
     const usedColors = new Set(room.players.map((p) => p.color));
@@ -803,14 +867,46 @@ export class GameManager {
     return Math.round(40 + ratioLeft * 25); // 40 to 65 pts (protagonist x1.5 = 60 to 98 pts!)
   }
 
-  startMinigame(room, subjectPlayer, preferredType = null) {
+  startMinigame(room, subjectPlayer, preferredType = null, { isRoundMinigame = false } = {}) {
     this.clearTimers(room);
-    const mgDef = pickMinigame(room.mode, room.usedQuestionIds, room.players.length, room.lastMinigameType, preferredType);
+
+    // Action minigames (tap_race, fastest_finger, hot_potato) — pure Wii Party adrenaline!
+    if (preferredType === 'tap_race' || preferredType === 'fastest_finger' || preferredType === 'hot_potato') {
+      this.startActionMinigame(room, preferredType, isRoundMinigame);
+      return;
+    }
+
+    // In mix/normal mode, 30% chance on unpreferred tile to pick an exciting action minigame!
+    if (!preferredType && room.mode !== 'spicy' && Math.random() < 0.3) {
+      const actionChoices = ['tap_race', 'fastest_finger', 'hot_potato'].filter((t) => t !== room.lastMinigameType);
+      const chosen = actionChoices[Math.floor(Math.random() * actionChoices.length)];
+      this.startActionMinigame(room, chosen, isRoundMinigame);
+      return;
+    }
+
+    const mgDef = pickMinigame(
+      room.mode,
+      [...this.globalUsedQuestions],
+      room.players.length,
+      room.lastMinigameType,
+      preferredType
+    );
+
+    if (mgDef.exhaustedPoolIds) {
+      mgDef.exhaustedPoolIds.forEach((id) => this.globalUsedQuestions.delete(id));
+    }
+    this.globalUsedQuestions.add(mgDef.id);
+    this.saveUsedQuestions();
+
     room.usedQuestionIds.push(mgDef.id);
     room.lastMinigameType = mgDef.type;
     room.turnsSinceMinigame = 0;
 
-    const options = mgDef.options;
+    // For who_most_likely, options are dynamically the players in the room!
+    const options =
+      mgDef.type === 'who_most_likely'
+        ? room.players.slice(0, 6).map((p) => p.name)
+        : mgDef.options;
     const durationMs = 25000;
     const now = Date.now();
     room.phase = 'MINIGAME_VOTE';
@@ -819,6 +915,7 @@ export class GameManager {
       id: mgDef.id,
       type: mgDef.type,
       category: mgDef.category,
+      isRoundMinigame,
       subjectPlayerId: subjectPlayer.id,
       prompt: mgDef.prompt.replaceAll('{player}', subjectPlayer.name),
       options,
@@ -843,6 +940,298 @@ export class GameManager {
       });
 
     this.schedule(room, () => this.finishMinigame(room), durationMs);
+  }
+
+  startActionMinigame(room, type, isRoundMinigame = false) {
+    this.clearTimers(room);
+    room.lastMinigameType = type;
+    room.turnsSinceMinigame = 0;
+    room.tileEvent = null;
+    const now = Date.now();
+    const id = `${type}-${now}`;
+
+    if (type === 'tap_race') {
+      const durationMs = 9000;
+      const taps = {};
+      room.players.forEach((p) => (taps[p.id] = 0));
+      room.phase = 'MINIGAME_VOTE';
+      room.minigame = {
+        id,
+        type: 'tap_race',
+        category: 'action',
+        isRoundMinigame,
+        subjectPlayerId: room.players[room.currentPlayerIndex]?.id,
+        prompt: '¡CARRERA DE TAPS! Machaca el botón de tu móvil lo más rápido posible',
+        options: [],
+        votes: {},
+        taps,
+        startedAt: now,
+        durationMs,
+        endsAt: now + durationMs,
+        results: null,
+      };
+      this.broadcast(room);
+
+      // Bots mash steadily every 260ms
+      const botTapTick = () => {
+        if (!room.minigame || room.minigame.type !== 'tap_race' || room.phase !== 'MINIGAME_VOTE') return;
+        room.players
+          .filter((p) => p.isBot)
+          .forEach((bot) => {
+            room.minigame.taps[bot.id] = (room.minigame.taps[bot.id] || 0) + (Math.random() < 0.7 ? 2 : 1);
+          });
+        this.broadcast(room);
+        this.schedule(room, botTapTick, 350);
+      };
+      this.schedule(room, botTapTick, 450);
+      this.schedule(room, () => this.finishActionMinigame(room), durationMs);
+      return;
+    }
+
+    if (type === 'fastest_finger') {
+      const waitMs = 2400 + Math.floor(Math.random() * 2800);
+      const goWindowMs = 4500;
+      const durationMs = waitMs + goWindowMs;
+      room.phase = 'MINIGAME_VOTE';
+      room.minigame = {
+        id,
+        type: 'fastest_finger',
+        category: 'action',
+        isRoundMinigame,
+        subjectPlayerId: room.players[room.currentPlayerIndex]?.id,
+        prompt: '¡REFLEJOS RELÁMPAGO! Espera al VERDE y pulsa el primero (si pulsas antes, eliminado)',
+        options: [],
+        votes: {},
+        reflexState: 'WAIT', // 'WAIT' -> 'GO'
+        reflexGoAt: null,
+        reflexTimes: {},
+        reflexFalseStarts: [],
+        startedAt: now,
+        durationMs,
+        endsAt: now + durationMs,
+        results: null,
+      };
+      this.broadcast(room);
+
+      this.schedule(room, () => {
+        if (!room.minigame || room.minigame.type !== 'fastest_finger' || room.phase !== 'MINIGAME_VOTE') return;
+        room.minigame.reflexState = 'GO';
+        room.minigame.reflexGoAt = Date.now();
+        this.broadcast(room);
+
+        // Bots react after 320-850ms
+        room.players
+          .filter((p) => p.isBot)
+          .forEach((bot) => {
+            const delay = 320 + Math.floor(Math.random() * 550);
+            this.schedule(room, () => {
+              this.handleMinigameAction(room.code, bot.id, 'reflex_tap');
+            }, delay);
+          });
+      }, waitMs);
+
+      this.schedule(room, () => this.finishActionMinigame(room), durationMs);
+      return;
+    }
+
+    // hot_potato — Secret fuse 5s–10.5s!
+    const fuseMs = 5000 + Math.floor(Math.random() * 5500);
+    room.phase = 'MINIGAME_VOTE';
+    room.minigame = {
+      id,
+      type: 'hot_potato',
+      category: 'action',
+      isRoundMinigame,
+      subjectPlayerId: room.players[room.currentPlayerIndex]?.id,
+      prompt: '¡BOMBA RELOJ! Aguanta todo lo que te atrevas y pulsa SALTAR antes de que explote',
+      options: [],
+      votes: {},
+      bombState: 'TICKING', // 'TICKING' -> 'BOOM'
+      bombBailed: {}, // playerId -> ms survived
+      fuseMs,
+      startedAt: now,
+      durationMs: fuseMs,
+      endsAt: now + 11000, // visual mystery timer (never leaks exact fuse!)
+      results: null,
+    };
+    this.broadcast(room);
+
+    // Bots bail at random nerves (2.5s to 8.5s)
+    room.players
+      .filter((p) => p.isBot)
+      .forEach((bot) => {
+        const delay = 2600 + Math.floor(Math.random() * 5800);
+        this.schedule(room, () => {
+          this.handleMinigameAction(room.code, bot.id, 'bomb_bail');
+        }, delay);
+      });
+
+    this.schedule(room, () => {
+      if (!room.minigame || room.minigame.type !== 'hot_potato' || room.phase !== 'MINIGAME_VOTE') return;
+      room.minigame.bombState = 'BOOM';
+      this.finishActionMinigame(room);
+    }, fuseMs);
+  }
+
+  handleMinigameAction(code, playerId, action) {
+    const room = this.getRoom(code);
+    if (!room || room.phase !== 'MINIGAME_VOTE' || !room.minigame) return;
+    const mg = room.minigame;
+    const player = room.players.find((p) => p.id === playerId);
+    if (!player) return;
+
+    if (mg.type === 'tap_race' && action === 'tap') {
+      mg.taps[playerId] = (mg.taps[playerId] || 0) + 1;
+      // Throttle broadcasts slightly to ~15fps max under heavy mashing
+      const now = Date.now();
+      if (!mg._lastBroadcast || now - mg._lastBroadcast > 65) {
+        mg._lastBroadcast = now;
+        this.broadcast(room);
+      }
+      return;
+    }
+
+    if (mg.type === 'fastest_finger' && action === 'reflex_tap') {
+      if (mg.reflexTimes[playerId] !== undefined || mg.reflexFalseStarts.includes(playerId)) return;
+      if (mg.reflexState === 'WAIT') {
+        mg.reflexFalseStarts.push(playerId);
+        player.mood = 'sad';
+        this.broadcast(room);
+      } else {
+        mg.reflexTimes[playerId] = Math.max(1, Date.now() - (mg.reflexGoAt || Date.now()));
+        this.broadcast(room);
+      }
+      const active = room.players.filter((p) => p.connected || p.isBot);
+      const allDone = active.every((p) => mg.reflexTimes[p.id] !== undefined || mg.reflexFalseStarts.includes(p.id));
+      if (allDone && mg.reflexState === 'GO') {
+        this.clearTimers(room);
+        this.schedule(room, () => this.finishActionMinigame(room), 500);
+      }
+      return;
+    }
+
+    if (mg.type === 'hot_potato' && action === 'bomb_bail') {
+      if (mg.bombState !== 'TICKING' || mg.bombBailed[playerId] !== undefined) return;
+      mg.bombBailed[playerId] = Math.max(100, Date.now() - mg.startedAt);
+      this.broadcast(room);
+      const active = room.players.filter((p) => p.connected || p.isBot);
+      const allBailed = active.every((p) => mg.bombBailed[p.id] !== undefined);
+      if (allBailed) {
+        this.clearTimers(room);
+        mg.bombState = 'BOOM';
+        this.schedule(room, () => this.finishActionMinigame(room), 450);
+      }
+    }
+  }
+
+  finishActionMinigame(room) {
+    if (!room.minigame || room.phase !== 'MINIGAME_VOTE') return;
+    this.clearTimers(room);
+
+    const mg = room.minigame;
+    const rewards = {};
+    const winners = [];
+    let ranking = []; // [{ playerId, scoreLabel }]
+    let summaryNote = '';
+
+    if (mg.type === 'tap_race') {
+      ranking = room.players
+        .map((p) => ({ playerId: p.id, val: mg.taps[p.id] || 0, scoreLabel: `${mg.taps[p.id] || 0} taps` }))
+        .sort((a, b) => b.val - a.val);
+      const podiumPts = [85, 55, 30];
+      ranking.forEach((r, idx) => {
+        const p = room.players.find((pl) => pl.id === r.playerId);
+        if (!p || r.val <= 0) return;
+        const pts = podiumPts[idx] || 15;
+        p.points = (p.points || 0) + pts;
+        p.mood = idx === 0 ? 'dance' : 'idle';
+        if (idx === 0) {
+          winners.push(p.id);
+          if (mg.isRoundMinigame && !p.specialDice) p.specialDice = 'gold';
+        }
+        rewards[p.id] = { points: pts, goldDice: idx === 0 && mg.isRoundMinigame };
+      });
+      const champ = room.players.find((p) => p.id === winners[0]);
+      summaryNote = champ
+        ? `¡${champ.name} arrasa en la Carrera de Taps${mg.isRoundMinigame ? ' y gana un Dado Dorado (4-6)' : ''}!`
+        : '¡Nadie pulsó el botón!';
+    } else if (mg.type === 'fastest_finger') {
+      const valid = room.players
+        .filter((p) => mg.reflexTimes[p.id] !== undefined)
+        .map((p) => ({ playerId: p.id, val: mg.reflexTimes[p.id], scoreLabel: `${mg.reflexTimes[p.id]} ms` }))
+        .sort((a, b) => a.val - b.val);
+      const failed = room.players
+        .filter((p) => mg.reflexTimes[p.id] === undefined)
+        .map((p) => ({
+          playerId: p.id,
+          val: 99999,
+          scoreLabel: mg.reflexFalseStarts.includes(p.id) ? 'Falso inicio' : 'Sin pulsar',
+        }));
+      ranking = [...valid, ...failed];
+      const podiumPts = [85, 55, 30];
+      valid.forEach((r, idx) => {
+        const p = room.players.find((pl) => pl.id === r.playerId);
+        if (!p) return;
+        const pts = podiumPts[idx] || 15;
+        p.points = (p.points || 0) + pts;
+        p.mood = idx === 0 ? 'dance' : 'idle';
+        if (idx === 0) {
+          winners.push(p.id);
+          if (mg.isRoundMinigame && !p.specialDice) p.specialDice = 'gold';
+        }
+        rewards[p.id] = { points: pts, goldDice: idx === 0 && mg.isRoundMinigame };
+      });
+      const champ = room.players.find((p) => p.id === winners[0]);
+      summaryNote = champ
+        ? `¡${champ.name} gana con ${valid[0].val} ms${mg.isRoundMinigame ? ' y se lleva Dado Dorado (4-6)' : ''}!`
+        : '¡Todos fallaron o no pulsaron a tiempo!';
+    } else if (mg.type === 'hot_potato') {
+      const survivors = room.players
+        .filter((p) => mg.bombBailed[p.id] !== undefined)
+        .map((p) => ({
+          playerId: p.id,
+          val: mg.bombBailed[p.id],
+          scoreLabel: `${(mg.bombBailed[p.id] / 1000).toFixed(2)}s (¡A salvo!)`,
+        }))
+        .sort((a, b) => b.val - a.val);
+      const exploded = room.players
+        .filter((p) => mg.bombBailed[p.id] === undefined)
+        .map((p) => {
+          p.mood = 'sad';
+          return { playerId: p.id, val: -1, scoreLabel: '¡BOOM! 0 pts' };
+        });
+      ranking = [...survivors, ...exploded];
+      survivors.forEach((r, idx) => {
+        const p = room.players.find((pl) => pl.id === r.playerId);
+        if (!p) return;
+        const ratio = Math.min(1, r.val / Math.max(1000, mg.fuseMs));
+        const pts = Math.round(30 + ratio * 60);
+        p.points = (p.points || 0) + pts;
+        p.mood = 'dance';
+        if (idx === 0) {
+          winners.push(p.id);
+          if (mg.isRoundMinigame && !p.specialDice) p.specialDice = 'gold';
+        }
+        rewards[p.id] = { points: pts, goldDice: idx === 0 && mg.isRoundMinigame };
+      });
+      const champ = room.players.find((p) => p.id === winners[0]);
+      summaryNote = champ
+        ? `¡${champ.name} aguantó hasta el límite (${(survivors[0].val / 1000).toFixed(2)}s)${mg.isRoundMinigame ? ' y gana Dado Dorado!' : '!'}`
+        : '¡BOOM! La bomba pilló a todo el mundo.';
+    }
+
+    mg.results = {
+      winningOption: -1,
+      winners,
+      ranking,
+      rewards,
+      summaryNote,
+    };
+    mg.revealEndsAt = Date.now() + 7500;
+    room.phase = 'MINIGAME_REVEAL';
+    this.broadcast(room);
+
+    this.schedule(room, () => this.afterMinigameReveal(room), 7500);
   }
 
   submitVote(code, playerId, optionIndex) {
@@ -979,7 +1368,14 @@ export class GameManager {
             rewards[p.id] = { points: pts };
           }
         }
-        summaryNote = '¡Quienes coincidieron con la mayoría ganan puntos según su rapidez!';
+        summaryNote =
+          mg.type === 'who_most_likely'
+            ? `¡El grupo ha señalado a ${mg.options[winningOption]}! Acertantes ganan puntos por rapidez.`
+            : '¡Quienes coincidieron con la mayoría ganan puntos según su rapidez!';
+        if (mg.type === 'who_most_likely') {
+          const calledOut = room.players[winningOption];
+          if (calledOut) calledOut.expression = { emoji: '😳', ts: Date.now() };
+        }
       }
     }
 
@@ -1003,6 +1399,9 @@ export class GameManager {
     if (room.returnToTurnReadyAfterMinigame) {
       room.returnToTurnReadyAfterMinigame = false;
       this.activateTurnReady(room);
+    } else if (room.returnToBeginTurnAfterRoundMinigame) {
+      room.returnToBeginTurnAfterRoundMinigame = false;
+      this.beginTurn(room, true);
     } else {
       this.nextTurn(room);
     }
@@ -1018,7 +1417,19 @@ export class GameManager {
     this.clearTimers(room);
     if (room.players.length === 0) return;
     room.currentPlayerIndex = (room.currentPlayerIndex + 1) % room.players.length;
-    if (room.currentPlayerIndex === 0) room.turnNumber += 1;
+    if (room.currentPlayerIndex === 0) {
+      room.turnNumber += 1;
+      // WII PARTY SIGNATURE: End-of-Round Group Minigame! 1st place wins Dado Dorado (4-6) + points!
+      const pool =
+        room.mode === 'spicy'
+          ? ['who_most_likely', 'tap_race', 'fastest_finger', 'hot_potato']
+          : ACTION_MINIGAMES;
+      const choices = pool.filter((t) => t !== room.lastMinigameType);
+      const roundType = choices[Math.floor(Math.random() * choices.length)] || 'tap_race';
+      room.returnToBeginTurnAfterRoundMinigame = true;
+      this.startMinigame(room, room.players[0], roundType, { isRoundMinigame: true });
+      return;
+    }
     this.beginTurn(room, true);
   }
 

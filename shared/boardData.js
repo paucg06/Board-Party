@@ -72,60 +72,1113 @@ export const SHOP_ITEMS = [
 ];
 
 export const PLAYER_COLORS = [
-  { id: 'coral', name: 'Coral', hex: '#ff4d6d' },
-  { id: 'sky', name: 'Cielo', hex: '#00a8ff' },
-  { id: 'gold', name: 'Oro', hex: '#ffb703' },
-  { id: 'emerald', name: 'Esmeralda', hex: '#2ec4b6' },
-  { id: 'violet', name: 'Violeta', hex: '#9b5de5' },
-  { id: 'orange', name: 'Naranja', hex: '#fb5607' },
-  { id: 'pink', name: 'Rosa', hex: '#f15bb5' },
-  { id: 'lime', name: 'Lima', hex: '#70e000' },
+  { id: 'coral', name: 'Coral', hex: '#ff4d6d', outfit: 'luchador', outfitName: 'Luchador' },
+  { id: 'sky', name: 'Cielo', hex: '#00a8ff', outfit: 'baby', outfitName: 'Bebé Gigante' },
+  { id: 'gold', name: 'Oro', hex: '#ffb703', outfit: 'king', outfitName: 'Rey Horrendo' },
+  { id: 'emerald', name: 'Esmeralda', hex: '#2ec4b6', outfit: 'tourist', outfitName: 'Guiri Playa' },
+  { id: 'violet', name: 'Violeta', hex: '#9b5de5', outfit: 'wizard', outfitName: 'Mago Cutre' },
+  { id: 'orange', name: 'Naranja', hex: '#fb5607', outfit: 'builder', outfitName: 'Obrero VIP' },
+  { id: 'pink', name: 'Rosa', hex: '#f15bb5', outfit: 'tuxedo', outfitName: 'Gala Disco' },
+  { id: 'lime', name: 'Lima', hex: '#70e000', outfit: 'cow', outfitName: 'Vaca Loca' },
+  { id: 'cyan', name: 'Turquesa', hex: '#06b6d4', outfit: 'mermaid', outfitName: 'Sirena Cutre' },
+  { id: 'crimson', name: 'Rojo', hex: '#dc2626', outfit: 'hotdog', outfitName: 'Perrito Caliente' },
 ];
 
-// 40 custom hand-placed tiles on mapa.glb — action-packed party board!
-// Bridge 1 (tile 10) = 4+, Bridge 2 (tile 19) = 6, Bridge 3 (tile 32) = 2+
-// Tile 17 = Savage -10 trap! Tile 27 = Canyon -8 trap!
+// Definitive 70 custom hand-placed tiles on the 1.5x Cartoon Island Diorama!
 const RAW_TILES = [
-  { pos: [-0.37, 2.04, 7.47], rot: [0, 35, 0], type: 'start', value: 0, radius: 0.56 },                                   // 1
-  { pos: [0.73, 2.04, 6.86], rot: [0, 0, 0], type: 'minigame', minigameType: 'what_would', value: 0, radius: 0.24 },      // 2
-  { pos: [1.63, 2.09, 6.32], rot: [0, 0, 0], type: 'minigame', minigameType: 'trivia', value: 0, radius: 0.24 },          // 3
-  { pos: [2.71, 2.08, 6.11], rot: [0, 0, 0], type: 'normal', value: 0, radius: 0.24 },                                    // 4
-  { pos: [3.89, 2.09, 5.33], rot: [0, 87, 0], type: 'boost', value: 2, radius: 0.24 },                                    // 5
-  { pos: [3.85, 2.09, 4.07], rot: [-180, 54, -180], type: 'minigame', minigameType: 'spicy', value: 0, radius: 0.24 },    // 6
-  { pos: [2.72, 2.09, 3.82], rot: [-180, 10, -180], type: 'chaos', value: 0, radius: 0.24 },                              // 7
-  { pos: [1.58, 2.14, 3.88], rot: [-180, 23, -180], type: 'minigame', minigameType: 'majority', value: 0, radius: 0.24 }, // 8
-  { pos: [0.44, 2.15, 3.25], rot: [-180, -11, -180], type: 'retreat', value: -2, radius: 0.24 },                          // 9
-  { pos: [-1.13, 2.24, 3.36], rot: [-180, 2, -180], type: 'gate', value: 4, radius: 0.28 },                               // 10 (Puente 1: 4+)
-  { pos: [-2.65, 2.04, 3.21], rot: [-180, 37, -180], type: 'minigame', minigameType: 'what_would', value: 0, radius: 0.24 }, // 11
-  { pos: [-3.58, 2.09, 2.62], rot: [-180, 18, -180], type: 'double_dice', value: 0, radius: 0.24 },                         // 12 (2x Dado!)
-  { pos: [-4.74, 2.13, 2.41], rot: [-180, 32, -180], type: 'minigame', minigameType: 'spicy', value: 0, radius: 0.24 },     // 13 (Spicy!)
-  { pos: [-5.05, 2.29, 1.44], rot: [0, 39, 0], type: 'normal', value: 0, radius: 0.24 },                                    // 14 (Normal)
-  { pos: [-4.16, 2.41, 1.33], rot: [0, 0, 0], type: 'minigame', minigameType: 'trivia', value: 0, radius: 0.24 },           // 15
-  { pos: [-3.25, 2.56, 1.29], rot: [0, 32, 0], type: 'chaos', value: 0, radius: 0.24 },                                     // 16 (Caos ?)
-  { pos: [-3.79, 2.6, 0.19], rot: [0, 0, 0], type: 'retreat', value: -5, radius: 0.44 },                                    // 17 (Trampa -5!)
-  { pos: [-2.76, 3.07, -0.04], rot: [11, 2, 30], type: 'minigame', minigameType: 'majority', value: 0, radius: 0.24 },    // 18
-  { pos: [-1.85, 3.3, 0.23], rot: [0, 43, 0], type: 'gate', value: 6, radius: 0.28 },                                     // 19 (Puente 2: 6!)
-  { pos: [-1.6, 4.49, -1.6], rot: [0, 0, 0], type: 'minigame', minigameType: 'what_would', value: 0, radius: 0.24 },      // 20
-  { pos: [-0.86, 4.48, -1.45], rot: [0, 0, 0], type: 'minigame', minigameType: 'spicy', value: 0, radius: 0.24 },         // 21
-  { pos: [-0.15, 4.65, -1.35], rot: [0, 0, 0], type: 'boost', value: 2, radius: 0.24 },                                   // 22
-  { pos: [0.59, 4.65, -1.31], rot: [0, 0, 0], type: 'retreat', value: -3, radius: 0.24 },                                 // 23
-  { pos: [1.46, 4.54, -0.96], rot: [0, 0, 0], type: 'double_dice', value: 0, radius: 0.24 },                              // 24
-  { pos: [2.28, 4.55, -0.93], rot: [0, 0, 0], type: 'minigame', minigameType: 'trivia', value: 0, radius: 0.24 },         // 25
-  { pos: [2.94, 4.54, -1.43], rot: [0, 35, 0], type: 'chaos', value: 0, radius: 0.24 },                                   // 26
-  { pos: [2.56, 5.74, -2.8], rot: [-180, 64, -180], type: 'retreat', value: -8, radius: 0.36 },                           // 27 (CAÑÓN -8!)
-  { pos: [1.67, 5.81, -2.57], rot: [-180, 57, -180], type: 'minigame', minigameType: 'majority', value: 0, radius: 0.24 }, // 28
-  { pos: [0.83, 5.84, -2.52], rot: [-180, 61, -180], type: 'minigame', minigameType: 'what_would', value: 0, radius: 0.24 }, // 29
-  { pos: [-0.02, 5.82, -2.62], rot: [-180, 79, -180], type: 'chaos', value: 0, radius: 0.24 },                            // 30
-  { pos: [-0.65, 5.82, -3.28], rot: [-180, 72, -180], type: 'minigame', minigameType: 'spicy', value: 0, radius: 0.24 },  // 31
-  { pos: [-0.34, 7.04, -4.84], rot: [-180, 84, -180], type: 'minigame', minigameType: 'what_would', value: 0, radius: 0.24 }, // 32 (Igual que la 29!)
-  { pos: [0.39, 7.09, -4.16], rot: [0, 73, 0], type: 'minigame', minigameType: 'trivia', value: 0, radius: 0.24 },           // 33
-  { pos: [1.41, 7.2, -4.07], rot: [0, 75, 0], type: 'gate', value: 10, radius: 0.36 },                                       // 34 (Muro 10+! Requiere Doble Dado 2x)
-  { pos: [0.79, 7.21, -4.77], rot: [0, 58, 0], type: 'chaos', value: 0, radius: 0.24 },                                   // 35
-  { pos: [0.37, 7.25, -5.4], rot: [-180, 77, -180], type: 'minigame', minigameType: 'majority', value: 0, radius: 0.24 }, // 36
-  { pos: [0.48, 7.93, -5.96], rot: [0, 73, 0], type: 'minigame', minigameType: 'spicy', value: 0, radius: 0.24 },         // 37
-  { pos: [-0.17, 8.04, -6.31], rot: [-180, 84, -180], type: 'retreat', value: -4, radius: 0.24 },                         // 38
-  { pos: [0.11, 8.26, -6.91], rot: [0, 70, 0], type: 'normal', value: 0, radius: 0.24 },                                  // 39
-  { pos: [0.64, 8.45, -7.71], rot: [-180, 88, -180], type: 'summit', value: 0, radius: 0.44 },    // 40 (META)
+  {
+    "pos": [
+      6.33,
+      1.81,
+      3.24
+    ],
+    "rot": [
+      -180,
+      30,
+      -180
+    ],
+    "radius": 0.56,
+    "type": "start",
+    "value": 0
+  },
+  {
+    "pos": [
+      6.29,
+      1.81,
+      4.49
+    ],
+    "rot": [
+      -180,
+      46,
+      -180
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "what_would",
+    "value": 0
+  },
+  {
+    "pos": [
+      5.52,
+      1.77,
+      5.25
+    ],
+    "rot": [
+      -180,
+      54,
+      -180
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "trivia",
+    "value": 0
+  },
+  {
+    "pos": [
+      4.44,
+      1.76,
+      5.67
+    ],
+    "rot": [
+      -180,
+      59,
+      -180
+    ],
+    "radius": 0.24,
+    "type": "normal",
+    "value": 0
+  },
+  {
+    "pos": [
+      3.14,
+      1.76,
+      5.86
+    ],
+    "rot": [
+      -180,
+      82,
+      -180
+    ],
+    "radius": 0.24,
+    "type": "boost",
+    "value": 2
+  },
+  {
+    "pos": [
+      1.96,
+      1.76,
+      6.4
+    ],
+    "rot": [
+      -180,
+      77,
+      -180
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "spicy",
+    "value": 0
+  },
+  {
+    "pos": [
+      0.79,
+      1.76,
+      6.3
+    ],
+    "rot": [
+      0,
+      90,
+      0
+    ],
+    "radius": 0.24,
+    "type": "chaos",
+    "value": 0
+  },
+  {
+    "pos": [
+      -0.3,
+      1.76,
+      6.7
+    ],
+    "rot": [
+      0,
+      89,
+      0
+    ],
+    "radius": 0.24,
+    "type": "normal",
+    "value": 0
+  },
+  {
+    "pos": [
+      -1.42,
+      1.76,
+      6.24
+    ],
+    "rot": [
+      0,
+      84,
+      0
+    ],
+    "radius": 0.24,
+    "type": "retreat",
+    "value": -2
+  },
+  {
+    "pos": [
+      -2.64,
+      1.84,
+      5.74
+    ],
+    "rot": [
+      87,
+      77,
+      -91
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "majority",
+    "value": 0
+  },
+  {
+    "pos": [
+      -3.78,
+      2.32,
+      5.96
+    ],
+    "rot": [
+      110,
+      84,
+      -114
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "what_would",
+    "value": 0
+  },
+  {
+    "pos": [
+      -4.91,
+      2.51,
+      5.71
+    ],
+    "rot": [
+      61,
+      74,
+      -68
+    ],
+    "radius": 0.24,
+    "type": "double_dice",
+    "value": 0
+  },
+  {
+    "pos": [
+      -6,
+      2.84,
+      5.55
+    ],
+    "rot": [
+      31,
+      55,
+      -33
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "trivia",
+    "value": 0
+  },
+  {
+    "pos": [
+      -7.06,
+      3.29,
+      5.2
+    ],
+    "rot": [
+      0,
+      41,
+      0
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "spicy",
+    "value": 0
+  },
+  {
+    "pos": [
+      -6.61,
+      3.28,
+      3.8
+    ],
+    "rot": [
+      0,
+      -24,
+      0
+    ],
+    "radius": 0.24,
+    "type": "chaos",
+    "value": 0
+  },
+  {
+    "pos": [
+      -5.61,
+      3.28,
+      3.21
+    ],
+    "rot": [
+      0,
+      13,
+      0
+    ],
+    "radius": 0.24,
+    "type": "boost",
+    "value": 2
+  },
+  {
+    "pos": [
+      -4.54,
+      3.28,
+      3.73
+    ],
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "radius": 0.24,
+    "type": "retreat",
+    "value": -4
+  },
+  {
+    "pos": [
+      -3.7,
+      3.28,
+      3.09
+    ],
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "majority",
+    "value": 0
+  },
+  {
+    "pos": [
+      -3.1,
+      3.28,
+      2.22
+    ],
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "what_would",
+    "value": 0
+  },
+  {
+    "pos": [
+      -2.24,
+      3.22,
+      1.47
+    ],
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "radius": 0.28,
+    "type": "gate",
+    "value": 4
+  },
+  {
+    "pos": [
+      -1.23,
+      3.25,
+      0.41
+    ],
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "trivia",
+    "value": 0
+  },
+  {
+    "pos": [
+      -2.43,
+      2.49,
+      0.03
+    ],
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "radius": 0.24,
+    "type": "gold_dice",
+    "value": 0
+  },
+  {
+    "pos": [
+      -3.16,
+      2.49,
+      -1.02
+    ],
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "spicy",
+    "value": 0
+  },
+  {
+    "pos": [
+      -3.72,
+      2.49,
+      -2.31
+    ],
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "radius": 0.24,
+    "type": "retreat",
+    "value": -2
+  },
+  {
+    "pos": [
+      -3.86,
+      2.49,
+      -3.71
+    ],
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "majority",
+    "value": 0
+  },
+  {
+    "pos": [
+      -4.43,
+      2.49,
+      -4.8
+    ],
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "radius": 0.24,
+    "type": "chaos",
+    "value": 0
+  },
+  {
+    "pos": [
+      -4.56,
+      2.49,
+      -5.94
+    ],
+    "rot": [
+      0,
+      -31,
+      0
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "what_would",
+    "value": 0
+  },
+  {
+    "pos": [
+      -3.74,
+      2.48,
+      -6.76
+    ],
+    "rot": [
+      0,
+      -56,
+      0
+    ],
+    "radius": 0.24,
+    "type": "boost",
+    "value": 2
+  },
+  {
+    "pos": [
+      -2.68,
+      2.49,
+      -7.37
+    ],
+    "rot": [
+      0,
+      -75,
+      0
+    ],
+    "radius": 0.24,
+    "type": "double_dice",
+    "value": 0
+  },
+  {
+    "pos": [
+      -1.48,
+      2.49,
+      -7.58
+    ],
+    "rot": [
+      0,
+      -83,
+      0
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "trivia",
+    "value": 0
+  },
+  {
+    "pos": [
+      -0.15,
+      2.8,
+      -7.62
+    ],
+    "rot": [
+      0,
+      -89,
+      0
+    ],
+    "radius": 0.28,
+    "type": "gate",
+    "value": 6
+  },
+  {
+    "pos": [
+      1.16,
+      3.25,
+      -7.72
+    ],
+    "rot": [
+      180,
+      -88,
+      180
+    ],
+    "radius": 0.24,
+    "type": "normal",
+    "value": 0
+  },
+  {
+    "pos": [
+      2.34,
+      3.25,
+      -7.56
+    ],
+    "rot": [
+      180,
+      -85,
+      180
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "spicy",
+    "value": 0
+  },
+  {
+    "pos": [
+      3.5,
+      3.25,
+      -7.35
+    ],
+    "rot": [
+      180,
+      -82,
+      180
+    ],
+    "radius": 0.24,
+    "type": "chaos",
+    "value": 0
+  },
+  {
+    "pos": [
+      4.53,
+      3.25,
+      -6.71
+    ],
+    "rot": [
+      -178,
+      -58,
+      -178
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "majority",
+    "value": 0
+  },
+  {
+    "pos": [
+      5.32,
+      3.25,
+      -5.8
+    ],
+    "rot": [
+      180,
+      -17,
+      180
+    ],
+    "radius": 0.24,
+    "type": "retreat",
+    "value": -2
+  },
+  {
+    "pos": [
+      5.44,
+      3.25,
+      -4.45
+    ],
+    "rot": [
+      180,
+      -3,
+      180
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "what_would",
+    "value": 0
+  },
+  {
+    "pos": [
+      5.5,
+      3.25,
+      -3.06
+    ],
+    "rot": [
+      -180,
+      11,
+      -180
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "trivia",
+    "value": 0
+  },
+  {
+    "pos": [
+      5.24,
+      3.25,
+      -1.62
+    ],
+    "rot": [
+      -180,
+      13,
+      -180
+    ],
+    "radius": 0.24,
+    "type": "gold_dice",
+    "value": 0
+  },
+  {
+    "pos": [
+      5.07,
+      3.25,
+      -0.07
+    ],
+    "rot": [
+      -180,
+      5,
+      -180
+    ],
+    "radius": 0.24,
+    "type": "normal",
+    "value": 0
+  },
+  {
+    "pos": [
+      4.39,
+      3.25,
+      1.28
+    ],
+    "rot": [
+      -180,
+      13,
+      -180
+    ],
+    "radius": 0.24,
+    "type": "boost",
+    "value": 2
+  },
+  {
+    "pos": [
+      4.08,
+      3.43,
+      2.89
+    ],
+    "rot": [
+      158,
+      7,
+      -173
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "spicy",
+    "value": 0
+  },
+  {
+    "pos": [
+      3.66,
+      4.19,
+      4.2
+    ],
+    "rot": [
+      136,
+      59,
+      -153
+    ],
+    "radius": 0.24,
+    "type": "chaos",
+    "value": 0
+  },
+  {
+    "pos": [
+      2.09,
+      4.53,
+      4.43
+    ],
+    "rot": [
+      99,
+      83,
+      -101
+    ],
+    "radius": 0.24,
+    "type": "retreat",
+    "value": -4
+  },
+  {
+    "pos": [
+      0.62,
+      5,
+      4.43
+    ],
+    "rot": [
+      120,
+      85,
+      -120
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "majority",
+    "value": 0
+  },
+  {
+    "pos": [
+      -0.48,
+      5.3,
+      3.81
+    ],
+    "rot": [
+      3,
+      79,
+      -4
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "what_would",
+    "value": 0
+  },
+  {
+    "pos": [
+      0.07,
+      5.31,
+      2.92
+    ],
+    "rot": [
+      0,
+      59,
+      0
+    ],
+    "radius": 0.24,
+    "type": "retreat",
+    "value": -3
+  },
+  {
+    "pos": [
+      0.78,
+      5.31,
+      2.1
+    ],
+    "rot": [
+      1,
+      83,
+      -1
+    ],
+    "radius": 0.24,
+    "type": "double_dice",
+    "value": 0
+  },
+  {
+    "pos": [
+      1.05,
+      5.55,
+      0.9
+    ],
+    "rot": [
+      0,
+      86,
+      0
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "trivia",
+    "value": 0
+  },
+  {
+    "pos": [
+      1.16,
+      5.87,
+      -0.33
+    ],
+    "rot": [
+      0,
+      83,
+      0
+    ],
+    "radius": 0.28,
+    "type": "gate",
+    "value": 6
+  },
+  {
+    "pos": [
+      0.38,
+      5.85,
+      -0.44
+    ],
+    "rot": [
+      0,
+      88,
+      0
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "spicy",
+    "value": 0
+  },
+  {
+    "pos": [
+      -0.83,
+      6.06,
+      -0.73
+    ],
+    "rot": [
+      0,
+      74,
+      0
+    ],
+    "radius": 0.24,
+    "type": "chaos",
+    "value": 0
+  },
+  {
+    "pos": [
+      -1.7,
+      6.06,
+      -1.5
+    ],
+    "rot": [
+      0,
+      27,
+      0
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "majority",
+    "value": 0
+  },
+  {
+    "pos": [
+      -1.74,
+      6.06,
+      -2.58
+    ],
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "radius": 0.24,
+    "type": "boost",
+    "value": 2
+  },
+  {
+    "pos": [
+      -1.74,
+      6.06,
+      -3.84
+    ],
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "what_would",
+    "value": 0
+  },
+  {
+    "pos": [
+      -1.79,
+      6.06,
+      -5
+    ],
+    "rot": [
+      -1,
+      -26,
+      -2
+    ],
+    "radius": 0.24,
+    "type": "double_dice",
+    "value": 0
+  },
+  {
+    "pos": [
+      -0.93,
+      6.06,
+      -5.69
+    ],
+    "rot": [
+      0,
+      -70,
+      0
+    ],
+    "radius": 0.24,
+    "type": "minigame",
+    "minigameType": "trivia",
+    "value": 0
+  },
+  {
+    "pos": [
+      0.46,
+      6,
+      -5.76
+    ],
+    "rot": [
+      0,
+      -85,
+      0
+    ],
+    "radius": 0.28,
+    "type": "gate",
+    "value": 8
+  },
+  {
+    "pos": [
+      1.72,
+      6.06,
+      -5.72
+    ],
+    "rot": [
+      180,
+      -87,
+      180
+    ],
+    "radius": 0.24,
+    "noPath": true,
+    "type": "minigame",
+    "minigameType": "spicy",
+    "value": 0
+  },
+  {
+    "pos": [
+      2.8,
+      6.18,
+      -5.31
+    ],
+    "rot": [
+      150,
+      -63,
+      160
+    ],
+    "radius": 0.24,
+    "noPath": true,
+    "type": "gold_dice",
+    "value": 0
+  },
+  {
+    "pos": [
+      3.33,
+      6.51,
+      -4.31
+    ],
+    "rot": [
+      166,
+      -7,
+      174
+    ],
+    "radius": 0.24,
+    "noPath": true,
+    "type": "minigame",
+    "minigameType": "majority",
+    "value": 0
+  },
+  {
+    "pos": [
+      3.35,
+      6.74,
+      -3.19
+    ],
+    "rot": [
+      175,
+      -3,
+      -180
+    ],
+    "radius": 0.24,
+    "noPath": true,
+    "type": "retreat",
+    "value": -3
+  },
+  {
+    "pos": [
+      3.4,
+      7.11,
+      -1.92
+    ],
+    "rot": [
+      156,
+      8,
+      -173
+    ],
+    "radius": 0.24,
+    "noPath": true,
+    "type": "minigame",
+    "minigameType": "what_would",
+    "value": 0
+  },
+  {
+    "pos": [
+      3.01,
+      7.7,
+      -0.91
+    ],
+    "rot": [
+      136,
+      51,
+      -153
+    ],
+    "radius": 0.24,
+    "noPath": true,
+    "type": "boost",
+    "value": 2
+  },
+  {
+    "pos": [
+      1.76,
+      8.02,
+      -0.56
+    ],
+    "rot": [
+      80,
+      77,
+      -80
+    ],
+    "radius": 0.24,
+    "noPath": true,
+    "type": "chaos",
+    "value": 0
+  },
+  {
+    "pos": [
+      0.36,
+      8.36,
+      -0.58
+    ],
+    "rot": [
+      80,
+      67,
+      -81
+    ],
+    "radius": 0.24,
+    "noPath": true,
+    "type": "retreat",
+    "value": -4
+  },
+  {
+    "pos": [
+      -0.91,
+      8.89,
+      -0.72
+    ],
+    "rot": [
+      0,
+      72,
+      0
+    ],
+    "radius": 0.24,
+    "noPath": true,
+    "type": "minigame",
+    "minigameType": "trivia",
+    "value": 0
+  },
+  {
+    "pos": [
+      -0.8,
+      8.89,
+      -1.64
+    ],
+    "rot": [
+      0,
+      69,
+      0
+    ],
+    "radius": 0.24,
+    "noPath": true,
+    "type": "normal",
+    "value": 0
+  },
+  {
+    "pos": [
+      0.19,
+      8.89,
+      -1.93
+    ],
+    "rot": [
+      0,
+      85,
+      0
+    ],
+    "radius": 0.24,
+    "noPath": true,
+    "type": "minigame",
+    "minigameType": "spicy",
+    "value": 0
+  },
+  {
+    "pos": [
+      0.93,
+      8.85,
+      -3.05
+    ],
+    "rot": [
+      0,
+      70,
+      0
+    ],
+    "radius": 0.6,
+    "noPath": true,
+    "type": "summit",
+    "value": 0
+  }
 ];
 
 export const BOARD_TILES = RAW_TILES.map((t, i) => ({

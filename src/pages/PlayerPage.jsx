@@ -535,6 +535,16 @@ export default function PlayerPage({ initialCode = '', onBackHome }) {
     });
   };
 
+  const handleMinigameAction = (action) => {
+    if (!roomState || !me) return;
+    if (navigator.vibrate) navigator.vibrate(action === 'tap' ? 20 : 75);
+    getSocket().emit('minigame:action', {
+      code: roomState.code,
+      playerId: me.id,
+      action,
+    });
+  };
+
   const sendReaction = (emoji) => {
     if (!roomState || !me) return;
     getSocket().emit('player:reaction', {
@@ -728,12 +738,12 @@ export default function PlayerPage({ initialCode = '', onBackHome }) {
               </div>
             </div>
 
-            {/* Unique Color Swatches (locks already taken colors in real time!) */}
+            {/* Unique Absurd Costume + Color Picker (locks taken outfits in real time!) */}
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 800, color: '#475569', marginBottom: 8 }}>
-                ELIGE TU COLOR (ÚNICO POR JUGADOR)
+                ELIGE TU TRAJE Y COLOR (ÚNICO POR JUGADOR)
               </label>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>
                 {PLAYER_COLORS.map((c) => {
                   const isTaken = takenColors.includes(c.hex);
                   const isSelected = color === c.hex && !isTaken;
@@ -743,26 +753,70 @@ export default function PlayerPage({ initialCode = '', onBackHome }) {
                       type="button"
                       disabled={isTaken}
                       onClick={() => setColor(c.hex)}
-                      title={isTaken ? `${c.name} (Ocupado)` : c.name}
+                      title={isTaken ? `${c.outfitName} (Ocupado)` : c.outfitName}
                       style={{
-                        width: 34,
-                        height: 34,
-                        borderRadius: '50%',
-                        background: c.hex,
-                        border: isSelected ? '4px solid #0f172a' : '2px solid #fff',
-                        transform: isSelected ? 'scale(1.18)' : 'scale(1)',
-                        opacity: isTaken ? 0.28 : 1,
+                        borderRadius: 14,
+                        padding: '6px 4px',
+                        background: isSelected ? '#0f172a' : '#f8fafc',
+                        border: isSelected ? `3px solid ${c.hex}` : '2px solid #e2e8f0',
+                        opacity: isTaken ? 0.35 : 1,
                         cursor: isTaken ? 'not-allowed' : 'pointer',
-                        boxShadow: '0 3px 8px rgba(0,0,0,0.2)',
                         display: 'flex',
+                        flexDirection: 'column',
                         alignItems: 'center',
-                        justifyContent: 'center',
-                        color: '#0f172a',
-                        fontWeight: 900,
-                        fontSize: 14,
+                        gap: 4,
+                        transform: isSelected ? 'scale(1.04)' : 'scale(1)',
+                        transition: 'all 0.14s ease',
                       }}
                     >
-                      {isTaken ? '✕' : ''}
+                      <div
+                        style={{
+                          width: 44,
+                          height: 44,
+                          borderRadius: 10,
+                          background: c.hex,
+                          position: 'relative',
+                          overflow: 'hidden',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          boxShadow: 'inset 0 -3px 6px rgba(0,0,0,0.2)',
+                        }}
+                      >
+                        <img
+                          src={`./outfits/${c.outfit}.png?v=2`}
+                          alt={c.outfitName}
+                          style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                        />
+                        {isTaken && (
+                          <span
+                            style={{
+                              position: 'absolute',
+                              inset: 0,
+                              background: 'rgba(15,23,42,0.65)',
+                              color: '#fff',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontWeight: 900,
+                              fontSize: 18,
+                            }}
+                          >
+                            ✕
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 800,
+                          color: isSelected ? '#fde047' : '#334155',
+                          lineHeight: 1.1,
+                          textAlign: 'center',
+                        }}
+                      >
+                        {c.outfitName}
+                      </span>
                     </button>
                   );
                 })}
@@ -1195,29 +1249,126 @@ export default function PlayerPage({ initialCode = '', onBackHome }) {
                 }}
               >
                 {mg.type === 'spicy' ? <Flame size={15} /> : <Sparkles size={15} />}
-                {isTriviaMode
-                  ? 'CULTURA GENERAL · TODOS VOTAN'
-                  : isMajorityMode
-                    ? 'VOTO DE MAYORÍA · ELIGE CON EL GRUPO'
-                    : isSubject
-                      ? `PROTAGONISTA: ¡ELIGE LO QUE HARÍAS TÚ!`
-                      : `ADIVINA SOBRE ${subjectPlayer?.name?.toUpperCase()}`}
+                {mg.type === 'tap_race'
+                  ? 'CARRERA DE TAPS · ¡MACHACA EL BOTÓN!'
+                  : mg.type === 'fastest_finger'
+                    ? 'REFLEJOS RELÁMPAGO · ¡ESPERA AL VERDE!'
+                    : mg.type === 'hot_potato'
+                      ? 'BOMBA RELOJ · ¡AGUANTA O SALTA!'
+                      : mg.type === 'who_most_likely'
+                        ? '¿QUIÉN ES MÁS PROBABLE? · SEÑALA A UNO'
+                        : isTriviaMode
+                          ? 'CULTURA GENERAL · TODOS VOTAN'
+                          : isMajorityMode
+                            ? 'VOTO DE MAYORÍA · ELIGE CON EL GRUPO'
+                            : isSubject
+                              ? `PROTAGONISTA: ¡ELIGE LO QUE HARÍAS TÚ!`
+                              : `ADIVINA SOBRE ${subjectPlayer?.name?.toUpperCase()}`}
               </div>
               <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4, lineHeight: 1.3 }}>
                 {mg.prompt}
               </div>
               <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.9, marginTop: 4 }}>
-                {isTriviaMode
-                  ? 'Acierta lo más rápido posible para ganar más puntos'
-                  : isMajorityMode
-                    ? 'Si coincides con la opción más votada del grupo, ganas puntos'
-                    : isSubject
-                      ? 'Ganas x1.5 si aciertan algunos (ni todos ni ninguno)'
-                      : `Adivina rápido qué va a votar ${subjectPlayer?.name}`}
+                {mg.type === 'tap_race'
+                  ? 'Toca lo más rápido posible hasta que acabe el tiempo'
+                  : mg.type === 'fastest_finger'
+                    ? 'Pulsa en cuanto se ponga VERDE (si te adelantas, eliminado)'
+                    : mg.type === 'hot_potato'
+                      ? 'Cuanto más aguantes más puntos, pero si explota: 0 pts'
+                      : mg.type === 'who_most_likely'
+                        ? 'Elige a la persona del grupo que mejor encaja'
+                        : isTriviaMode
+                          ? 'Acierta lo más rápido posible para ganar más puntos'
+                          : isMajorityMode
+                            ? 'Si coincides con la opción más votada del grupo, ganas puntos'
+                            : isSubject
+                              ? 'Ganas x1.5 si aciertan algunos (ni todos ni ninguno)'
+                              : `Adivina rápido qué va a votar ${subjectPlayer?.name}`}
               </div>
             </div>
 
-            {myVote !== null || (me && mg.votedPlayerIds?.includes(me.id)) ? (
+            {mg.type === 'tap_race' ? (
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, padding: '8px 0' }}>
+                <div className="font-display" style={{ fontSize: 44, color: '#fde047' }}>
+                  {mg.taps?.[me.id] || 0} TAPS
+                </div>
+                <button
+                  className="party-btn"
+                  onPointerDown={() => handleMinigameAction('tap')}
+                  style={{
+                    width: '100%',
+                    height: 170,
+                    borderRadius: 28,
+                    background: '#f97316',
+                    color: '#fff',
+                    fontSize: 32,
+                    fontWeight: 900,
+                    boxShadow: '0 10px 0 #c2410c',
+                    touchAction: 'manipulation',
+                  }}
+                >
+                  ¡PULSA RÁPIDO!
+                </button>
+              </div>
+            ) : mg.type === 'fastest_finger' ? (
+              (() => {
+                const myMs = mg.reflexTimes?.[me.id];
+                const myFailed = mg.reflexFalseStarts?.includes(me.id);
+                const isGo = mg.reflexState === 'GO';
+                return (
+                  <button
+                    className="party-btn"
+                    disabled={myMs !== undefined || myFailed}
+                    onPointerDown={() => handleMinigameAction('reflex_tap')}
+                    style={{
+                      width: '100%',
+                      height: 190,
+                      borderRadius: 28,
+                      background: myFailed ? '#475569' : myMs !== undefined ? '#0284c7' : isGo ? '#16a34a' : '#dc2626',
+                      color: '#fff',
+                      fontSize: 30,
+                      fontWeight: 900,
+                      boxShadow: '0 10px 0 rgba(0,0,0,0.35)',
+                      touchAction: 'manipulation',
+                    }}
+                  >
+                    {myFailed
+                      ? '¡FALSO INICIO!'
+                      : myMs !== undefined
+                        ? `¡${myMs} ms!`
+                        : isGo
+                          ? '¡PULSA YA!'
+                          : 'ESPERA...'}
+                  </button>
+                );
+              })()
+            ) : mg.type === 'hot_potato' ? (
+              (() => {
+                const myBail = mg.bombBailed?.[me.id];
+                return (
+                  <button
+                    className="party-btn"
+                    disabled={myBail !== undefined}
+                    onPointerDown={() => handleMinigameAction('bomb_bail')}
+                    style={{
+                      width: '100%',
+                      height: 190,
+                      borderRadius: 28,
+                      background: myBail !== undefined ? '#16a34a' : '#dc2626',
+                      color: '#fff',
+                      fontSize: 28,
+                      fontWeight: 900,
+                      boxShadow: '0 10px 0 rgba(0,0,0,0.35)',
+                      touchAction: 'manipulation',
+                    }}
+                  >
+                    {myBail !== undefined
+                      ? `¡A SALVO (${(myBail / 1000).toFixed(2)}s)!`
+                      : '¡SALTAR A SALVO!'}
+                  </button>
+                );
+              })()
+            ) : myVote !== null || (me && mg.votedPlayerIds?.includes(me.id)) ? (
               <div
                 className="animate-pop"
                 style={{

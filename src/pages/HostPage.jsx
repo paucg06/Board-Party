@@ -28,6 +28,7 @@ export default function HostPage({ onBackHome }) {
   const [cooldownSec, setCooldownSec] = useState(0);
   const [gamepadConnected, setGamepadConnected] = useState(false);
   const [hostDisconnected, setHostDisconnected] = useState(false);
+  const [pauseMenuOpen, setPauseMenuOpen] = useState(false);
   const prevPhaseRef = useRef(null);
   const prevPlayersCountRef = useRef(0);
   const roomCodeRef = useRef(null);
@@ -57,6 +58,9 @@ export default function HostPage({ onBackHome }) {
         moveFocus(-1);
       } else if (e.key === 'm' || e.key === 'M') {
         setCameraMode((prev) => (prev === 'overview' ? 'follow' : 'overview'));
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        setPauseMenuOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -82,8 +86,12 @@ export default function HostPage({ onBackHome }) {
           const btnTriangle = gp.buttons[3]?.pressed;
           const btnL1 = gp.buttons[4]?.pressed;
           const btnR1 = gp.buttons[5]?.pressed;
+          const btnOptions = gp.buttons[9]?.pressed;
 
-          if (dpadRight || dpadDown) {
+          if (btnOptions) {
+            setPauseMenuOpen((prev) => !prev);
+            lastActionAt = now + 220;
+          } else if (dpadRight || dpadDown) {
             moveFocus(1);
             lastActionAt = now;
           } else if (dpadLeft || dpadUp) {
@@ -116,13 +124,6 @@ export default function HostPage({ onBackHome }) {
   }, [gamepadConnected]);
 
   useEffect(() => {
-    fetch('/api/network-info')
-      .then((r) => r.json())
-      .then((data) => {
-        if (data?.lanIp) setLanIp(data.lanIp);
-      })
-      .catch(() => {});
-
     const socket = getSocket();
 
     const saveRoom = (nextState) => {
@@ -294,11 +295,12 @@ export default function HostPage({ onBackHome }) {
 
   const joinUrl = useMemo(() => {
     if (!roomState?.code) return '';
-    const { protocol, hostname, port } = window.location;
+    const { protocol, hostname, port, pathname } = window.location;
     const effectiveHost =
       (hostname === 'localhost' || hostname === '127.0.0.1') && lanIp ? lanIp : hostname;
     const portSuffix = port ? `:${port}` : '';
-    return `${protocol}//${effectiveHost}${portSuffix}/join/${roomState.code}`;
+    const basePath = pathname.endsWith('/') ? pathname : `${pathname.replace(/\/[^/]*$/, '/')}`;
+    return `${protocol}//${effectiveHost}${portSuffix}${basePath}#/join/${roomState.code}`;
   }, [roomState?.code, lanIp]);
 
   const socket = getSocket();
@@ -472,7 +474,7 @@ export default function HostPage({ onBackHome }) {
                   borderRadius: 999,
                 }}
               >
-                <Wifi size={14} /> Wi-Fi Listo
+                <Wifi size={14} /> P2P Directo
               </span>
             </div>
 
@@ -571,12 +573,12 @@ export default function HostPage({ onBackHome }) {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <h2 style={{ fontSize: 22 }}>Jugadores ({roomState.players.length}/8)</h2>
+              <h2 style={{ fontSize: 22 }}>Jugadores ({roomState.players.length}/10)</h2>
               <button
                 className="party-btn btn-sky"
                 style={{ padding: '7px 12px', fontSize: 13 }}
                 onClick={handleAddBot}
-                disabled={roomState.players.length >= 8}
+                disabled={roomState.players.length >= 10}
               >
                 <Bot size={15} /> + Bot
               </button>
@@ -941,11 +943,77 @@ export default function HostPage({ onBackHome }) {
             >
               🎯 Seguir Jugador
             </button>
+            <button
+              className="party-btn"
+              onClick={() => setPauseMenuOpen(true)}
+              style={{
+                padding: '9px 14px',
+                fontSize: 13,
+                background: 'rgba(15, 23, 42, 0.85)',
+                color: '#fca5a5',
+                border: '1px solid rgba(248, 113, 113, 0.35)',
+              }}
+            >
+              Esc · Terminar
+            </button>
           </div>
 
           {/* Minigame Overlay */}
           {(roomState.phase === 'MINIGAME_VOTE' || roomState.phase === 'MINIGAME_REVEAL') && (
             <MinigameOverlay roomState={roomState} onContinue={handleContinueReveal} />
+          )}
+
+          {/* Escape / Pause Menu Modal to cleanly stop the match and return everyone to Lobby */}
+          {pauseMenuOpen && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                zIndex: 60,
+                background: 'rgba(15, 23, 42, 0.78)',
+                backdropFilter: 'blur(8px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 20,
+              }}
+            >
+              <div
+                className="glass-panel animate-pop"
+                style={{
+                  width: 'min(440px, 92vw)',
+                  padding: '28px',
+                  textAlign: 'center',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 14,
+                }}
+              >
+                <h2 style={{ fontSize: 28, color: '#0f172a' }}>Partida en Pausa</h2>
+                <p style={{ fontSize: 14, fontWeight: 700, color: '#475569' }}>
+                  Si finalizas la partida, se detendrá el tablero, los temporizadores y todos los móviles volverán a la sala.
+                </p>
+                <button
+                  className="party-btn btn-emerald"
+                  style={{ width: '100%', padding: '14px', fontSize: 17 }}
+                  onClick={() => setPauseMenuOpen(false)}
+                >
+                  Continuar partida
+                </button>
+                <button
+                  className="party-btn"
+                  style={{ width: '100%', padding: '14px', fontSize: 16, background: '#dc2626', color: '#fff' }}
+                  onClick={() => {
+                    if (roomState?.code) {
+                      getSocket().emit('host:end-game', { code: roomState.code });
+                    }
+                    setPauseMenuOpen(false);
+                  }}
+                >
+                  Finalizar partida y volver a la sala
+                </button>
+              </div>
+            </div>
           )}
 
           {/* Victory Podium Overlay */}

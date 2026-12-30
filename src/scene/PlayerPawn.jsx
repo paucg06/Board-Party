@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { BOARD_TILES } from '../../shared/boardData.js';
+import { BOARD_TILES, PLAYER_COLORS } from '../../shared/boardData.js';
 
 function createNameplateTexture(label, color, isCurrentTurn) {
   const canvas = document.createElement('canvas');
@@ -311,6 +311,37 @@ export default function PlayerPawn({ player, moveTrace, slotOffset = [0, 0], isC
   const leftArmRef = useRef();
   const rightArmRef = useRef();
   const [faceTexture, setFaceTexture] = useState(null);
+  const [bodyOverlayTex, setBodyOverlayTex] = useState(null);
+
+  const outfitId = useMemo(() => {
+    const match = PLAYER_COLORS.find((c) => c.hex.toLowerCase() === (player.color || '').toLowerCase());
+    return match?.outfit || 'luchador';
+  }, [player.color]);
+
+  useEffect(() => {
+    let active = true;
+    const loader = new THREE.TextureLoader();
+    loader.load(
+      `./outfits/${outfitId}.png?v=2`,
+      (tex) => {
+        if (!active) {
+          tex.dispose();
+          return;
+        }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.needsUpdate = true;
+        setBodyOverlayTex((prev) => {
+          if (prev) prev.dispose();
+          return tex;
+        });
+      },
+      undefined,
+      () => {}
+    );
+    return () => {
+      active = false;
+    };
+  }, [outfitId]);
 
   const fallbackTexture = useMemo(
     () => createFallbackFaceTexture(player.name, player.color),
@@ -551,11 +582,23 @@ export default function PlayerPawn({ player, moveTrace, slotOffset = [0, 0], isC
           </mesh>
         ))}
 
-        {/* Tapered Toy Body (back to the sleeker shape, no sticking-out neck!) */}
+        {/* Tapered Toy Body (colored base + semitransparent superhero PNG overlay!) */}
         <mesh castShadow position={[0, 0.35, 0]}>
           <cylinderGeometry args={[0.18, 0.26, 0.48, 18]} />
           <meshStandardMaterial color={player.color} roughness={0.32} metalness={0.04} />
         </mesh>
+        {bodyOverlayTex && (
+          <mesh position={[0, 0.35, 0]} rotation={[0, Math.PI, 0]}>
+            <cylinderGeometry args={[0.184, 0.264, 0.482, 18, 1, true]} />
+            <meshStandardMaterial
+              map={bodyOverlayTex}
+              transparent
+              alphaTest={0.05}
+              roughness={0.35}
+              depthWrite={false}
+            />
+          </mesh>
+        )}
 
         {/* LEFT ARM — pivots cleanly outside rounded shoulder, bigger cute white hand */}
         <group ref={leftArmRef} position={[-0.25, 0.44, 0]}>

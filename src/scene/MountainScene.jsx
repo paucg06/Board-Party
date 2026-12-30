@@ -44,10 +44,10 @@ function CameraDirector({ roomState, controlsRef, cameraMode, userInteractingRef
           offset.setFromSpherical(spherical);
         }
 
-        // L2 / R2 triggers: smooth zoom out / zoom in
+        // L2 / R2 triggers: smooth zoom out / zoom in (strictly capped!)
         if (l2 > 0.15 || r2 > 0.15) {
           const dist = offset.length();
-          const newDist = Math.max(5, Math.min(46, dist + (l2 - r2) * dt * 14));
+          const newDist = Math.max(6, Math.min(58, dist + (l2 - r2) * dt * 16));
           offset.setLength(newDist);
         }
 
@@ -106,28 +106,32 @@ function CameraDirector({ roomState, controlsRef, cameraMode, userInteractingRef
       const ty = livePos ? livePos.y : tile.pos[1];
       const tz = livePos ? livePos.z : tile.pos[2];
 
-      // Elevated 3/4 SIDE-ANGLE tracking camera — never dead-on front, always clears trees!
+      // 360-DEGREE CIRCULAR ISLAND CAMERA: always orbits radially OUTWARD from the mountain center (0, y, -1)!
+      // This guarantees the camera NEVER clips inside the cliff on the back side (tiles 24-40) or upper spiral!
+      const outward = new THREE.Vector3(tx, 0, tz + 1.0);
+      if (outward.lengthSq() < 1.2) {
+        outward.set(0.35, 0, 0.94);
+      } else {
+        outward.normalize();
+      }
+
       const forward = new THREE.Vector3(nextTile.pos[0] - tile.pos[0], 0, nextTile.pos[2] - tile.pos[2]);
       if (forward.lengthSq() < 0.01) forward.set(0, 0, -1);
       else forward.normalize();
 
-      // Side perpendicular vector (always biased slightly toward +Z so we don't clip behind the mountain)
-      const side = new THREE.Vector3(-forward.z, 0, forward.x);
-      if (side.z < 0) side.negate();
-
-      const viewOffsetDir = side
+      // Blend outward radial direction (dominant!) with slight trailing angle so we see the player + path ahead
+      const viewOffsetDir = outward
         .clone()
-        .multiplyScalar(0.72)
-        .add(forward.clone().multiplyScalar(-0.35))
-        .add(new THREE.Vector3(0, 0, 0.55))
+        .multiplyScalar(0.88)
+        .add(forward.clone().multiplyScalar(-0.24))
         .normalize();
 
-      // Direct face view on TURN_READY; elevated 3/4 side-angle while MOVING so trees never block!
+      // Elevated 3/4 view around the outside of the island
       const isTurnReady = roomState.phase === 'TURN_READY';
-      const dist = isTurnReady ? 4.6 : roomState.phase === 'DICE_ROLLING' ? 6.0 : 6.8;
-      const height = isTurnReady ? 2.8 : roomState.phase === 'DICE_ROLLING' ? 4.2 : 4.8;
+      const dist = isTurnReady ? 5.2 : roomState.phase === 'DICE_ROLLING' ? 6.4 : 7.2;
+      const height = isTurnReady ? 2.9 : roomState.phase === 'DICE_ROLLING' ? 4.0 : 4.6;
 
-      const desiredTarget = new THREE.Vector3(tx, ty + 0.5, tz);
+      const desiredTarget = new THREE.Vector3(tx, ty + 0.55, tz);
       const desiredPos = new THREE.Vector3(
         tx + viewOffsetDir.x * dist,
         ty + height,
@@ -204,9 +208,9 @@ export default function MountainScene({ roomState, cameraMode = 'follow', onUser
       <Canvas
         shadows
         dpr={[1, 2]}
-        camera={{ position: [0, 15.2, 30.5], fov: 44, near: 0.1, far: 220 }}
+        camera={{ position: [0, 15.2, 30.5], fov: 44, near: 0.1, far: 1200 }}
       >
-        <fog attach="fog" args={['#fce8cf', 42, 105]} />
+        <fog attach="fog" args={['#e8eff8', 80, 260]} />
         <ambientLight intensity={0.76} color="#fff7ed" />
         <hemisphereLight args={['#fffbeb', '#7ba7d4', 0.65]} />
         <directionalLight
@@ -226,6 +230,7 @@ export default function MountainScene({ roomState, cameraMode = 'follow', onUser
         <MountainEnvironment
           onLoadProgress={setLoadProgress}
           onLoaded={() => setMapLoaded(true)}
+          pawnPositionsRef={pawnPositionsRef}
         />
         <BoardTiles activeTileIndex={activeTileIndex} mode={roomState?.mode || 'mix'} />
 
@@ -253,8 +258,8 @@ export default function MountainScene({ roomState, cameraMode = 'follow', onUser
           enableDamping
           dampingFactor={0.08}
           maxPolarAngle={Math.PI / 2.02}
-          minDistance={5}
-          maxDistance={46}
+          minDistance={6}
+          maxDistance={58}
           onStart={() => {
             userInteractingRef.current = true;
             if (onUserCameraMove) onUserCameraMove();
@@ -286,7 +291,7 @@ export default function MountainScene({ roomState, cameraMode = 'follow', onUser
             }}
           >
             <img
-              src="/logo.png"
+              src="./logo.png"
               alt="Logo del juego"
               style={{
                 width: 'min(400px, 78vw)',

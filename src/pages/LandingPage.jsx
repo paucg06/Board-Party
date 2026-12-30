@@ -68,7 +68,7 @@ export default function LandingPage({ onSelectHost, onSelectJoin }) {
           }}
         >
           <img
-            src="/logo.png"
+            src="./logo.png"
             alt="Logo del juego"
             className="animate-pop"
             style={{

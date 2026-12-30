@@ -150,6 +150,14 @@ io.on('connection', (socket) => {
     gameManager.skipCooldown(code);
   });
 
+  socket.on('host:end-game', ({ code }) => {
+    gameManager.endGame(code);
+  });
+
+  socket.on('minigame:action', ({ code, playerId, action, payload }) => {
+    gameManager.handleMinigameAction(code, playerId, action, payload);
+  });
+
   socket.on('room:peek', ({ code }, cb) => {
     const room = gameManager.getRoom(code);
     if (!room) {

@@ -108,17 +108,19 @@ function TileMesh({ tile, isActive, mode }) {
   });
 
   const radius = tile.radius || (tile.type === 'start' ? 0.56 : tile.type === 'summit' ? 0.44 : 0.24);
-  const rotY = tile.rot ? THREE.MathUtils.degToRad(tile.rot[1] || 0) : 0;
+  const rx = tile.rot ? THREE.MathUtils.degToRad(tile.rot[0] || 0) : 0;
+  const ry = tile.rot ? THREE.MathUtils.degToRad(tile.rot[1] || 0) : 0;
+  const rz = tile.rot ? THREE.MathUtils.degToRad(tile.rot[2] || 0) : 0;
 
   return (
-    <group position={tile.pos}>
+    <group position={tile.pos} rotation={[rx, ry, rz]}>
       {/* White crisp beveled rim */}
       <mesh castShadow receiveShadow position={[0, 0.03, 0]}>
         <cylinderGeometry args={[radius * 1.08, radius * 1.14, 0.07, 24]} />
         <meshStandardMaterial color="#ffffff" roughness={0.35} />
       </mesh>
       {/* Colored numbered cap */}
-      <mesh receiveShadow position={[0, 0.07, 0]} rotation={[0, rotY, 0]}>
+      <mesh receiveShadow position={[0, 0.07, 0]}>
         <cylinderGeometry args={[radius, radius, 0.025, 24]} />
         <meshStandardMaterial
           map={texture}

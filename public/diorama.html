@@ -203,6 +203,22 @@
       <div class="panel">
         <button id="btn-mode-select" class="active">Seleccionar</button>
         <button id="btn-mode-tile">+ Casilla</button>
+        <button id="btn-mode-cut-grass">Brocha Camino</button>
+        <button id="btn-mode-green-grass">Brocha Verde</button>
+        <button id="btn-mode-snow-grass">Brocha Nieve</button>
+        <button id="btn-mode-restore-grass">Restaurar Hierba</button>
+        <button id="btn-undo-brush" title="Deshacer último trazo de terreno (Ctrl+Z)">Deshacer (Ctrl+Z)</button>
+        <button id="btn-clear-paint" title="Restaurar todo el terreno pintado">Limpiar Pintura</button>
+        <button id="btn-restore-backup" style="background: #0284c7" title="Cargar copia de seguridad guardada (70 casillas + pintura)">Cargar Copia (70)</button>
+        <button id="btn-auto-path" class="active" title="Dibuja automáticamente un camino de tierra uniendo las casillas">Auto-Camino: ON</button>
+        <label class="slider-group" title="Grosor global del camino automático entre casillas">
+          Camino <span id="val-path-w" style="color: #facc15; min-width: 26px">0.36</span>
+          <input id="sl-path-w" type="range" min="0.15" max="0.75" step="0.02" value="0.36" style="width: 62px" />
+        </label>
+        <label class="slider-group" title="Tamaño del círculo de la brocha (atajos: [ y ])">
+          Lápiz <span id="val-brush" style="color: #facc15; min-width: 24px">1.1</span>
+          <input id="sl-brush" type="range" min="0.2" max="4.5" step="0.1" value="1.1" style="width: 72px" />
+        </label>
         <button id="btn-mode-wf">+ Cascada</button>
         <button id="btn-mode-fire">+ 🔥 Fuego</button>
         <button id="btn-mode-snow">+ ❄️ Nieve</button>
@@ -294,6 +310,10 @@
           <span>Tamaño:</span>
           <input id="insp-tile-scale" type="range" min="0.16" max="0.85" step="0.02" value="0.24" />
         </div>
+        <label class="insp-row" style="cursor: pointer; user-select: none">
+          <span>Camino conectado:</span>
+          <input id="insp-tile-path" type="checkbox" checked style="width: 18px; height: 18px; accent-color: #38bdf8" />
+        </label>
       </div>
 
       <!-- Controles específicos de Cascada -->
@@ -348,12 +368,15 @@
       renderer.toneMappingExposure = 1.04;
       host.appendChild(renderer.domElement);
 
-      const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.2, 260);
-      camera.position.set(0, 14, 28);
+      const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.2, 1200);
+      camera.position.set(0, 18, 38);
 
       const orbit = new OrbitControls(camera, renderer.domElement);
       orbit.enableDamping = true;
       orbit.dampingFactor = 0.08;
+      orbit.minDistance = 4;
+      orbit.maxDistance = 85;
+      orbit.maxPolarAngle = Math.PI / 2.02;
       orbit.target.set(0, 7.5, 0);
       orbit.update();
 
@@ -363,6 +386,9 @@
       transformControls.setSize(0.75);
       transformControls.addEventListener('dragging-changed', (e) => {
         orbit.enabled = !e.value;
+        if (!e.value && selectedItem && selectedItem.kind === 'tile') {
+          rebuildGrassInstances();
+        }
       });
       transformControls.addEventListener('objectChange', () => {
         if (selectedItem) {
@@ -392,14 +418,15 @@
         renderer.setSize(window.innerWidth, window.innerHeight);
       });
 
-      // Sky Dome
+      // Sunrise Sky Dome (radius 420 << camera.far 1200 -> ZERO black circle on zoom out!)
       const skyMat = new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
         uniforms: {
-          topColor: { value: new THREE.Color(0xdcf2b4) },
-          midColor: { value: new THREE.Color(0xfde3a0) },
-          bottomColor: { value: new THREE.Color(0xf7c9a0) },
+          topColor: { value: new THREE.Color(0x4a98e8) },
+          midColor: { value: new THREE.Color(0xa6d6f7) },
+          horizonColor: { value: new THREE.Color(0xffdec2) },
+          sunDir: { value: new THREE.Vector3(0.42, 0.24, -0.87).normalize() },
         },
         vertexShader: `
           varying vec3 vWorldPos;
@@ -412,53 +439,88 @@
         fragmentShader: `
           uniform vec3 topColor;
           uniform vec3 midColor;
-          uniform vec3 bottomColor;
+          uniform vec3 horizonColor;
+          uniform vec3 sunDir;
           varying vec3 vWorldPos;
           void main() {
-            float h = normalize(vWorldPos + vec3(0.0, 10.0, 0.0)).y;
-            vec3 c = mix(bottomColor, midColor, smoothstep(0.0, 0.25, h));
-            c = mix(c, topColor, smoothstep(0.25, 0.6, h));
+            vec3 dir = normalize(vWorldPos);
+            float h = clamp(dir.y, 0.0, 1.0);
+            vec3 c = mix(horizonColor, midColor, smoothstep(0.0, 0.24, h));
+            c = mix(c, topColor, smoothstep(0.24, 0.68, h));
+            float sunDot = max(dot(dir, normalize(sunDir)), 0.0);
+            c += vec3(1.0, 0.82, 0.52) * (pow(sunDot, 12.0) * 0.55 + pow(sunDot, 48.0) * 0.45);
+            c = mix(c, vec3(1.0, 0.98, 0.90), smoothstep(0.9965, 0.9985, sunDot));
             gl_FragColor = vec4(c, 1.0);
           }
         `,
       });
-      scene.add(new THREE.Mesh(new THREE.SphereGeometry(140, 24, 24), skyMat));
+      scene.add(new THREE.Mesh(new THREE.SphereGeometry(420, 28, 28), skyMat));
 
       scene.add(new THREE.AmbientLight(0xfffaf0, 1.05));
       scene.add(new THREE.HemisphereLight(0xfffbe6, 0xa8c2dc, 0.72));
 
-      // Adjustable Sea of Clouds (default Y = -0.5)
-      let cloudHeightOffset = -0.5;
-      const cloudFloor = new THREE.Mesh(
-        new THREE.CircleGeometry(90, 36),
-        new THREE.MeshStandardMaterial({ color: 0xf4f2ee, roughness: 1 })
-      );
+      // Infinite Animated Cartoon Ocean (finer wave scale + sunrise sheen!)
+      let cloudHeightOffset = 0.35;
+      const oceanTime = { value: 0 };
+      const oceanMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: true,
+        uniforms: {
+          uTime: oceanTime,
+          uNearColor: { value: new THREE.Color('#199ee0') },
+          uMidColor: { value: new THREE.Color('#3bb6f0') },
+          uHorizonColor: { value: new THREE.Color('#f7e4d2') },
+        },
+        vertexShader: `
+          uniform float uTime;
+          varying vec3 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            float dist = length(wp.xz);
+            wp.y += (sin(wp.x * 0.9 + uTime * 1.5) + cos(wp.z * 0.85 + uTime * 1.25)) * 0.045 * smoothstep(4.0, 22.0, dist);
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform vec3 uNearColor;
+          uniform vec3 uMidColor;
+          uniform vec3 uHorizonColor;
+          varying vec3 vWorldPos;
+          float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float noise(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+          }
+          void main() {
+            float dist = length(vWorldPos.xz);
+            float n = noise(vWorldPos.xz * 0.88 + vec2(uTime * 0.24, uTime * 0.16)) * 0.6 + noise(vWorldPos.xz * 1.52 - vec2(uTime * 0.20, -uTime * 0.22)) * 0.4;
+            float ripple = smoothstep(0.66, 0.88, n);
+            vec3 water = mix(uNearColor, uMidColor, smoothstep(8.0, 42.0, dist));
+            water = mix(water, vec3(0.74, 0.95, 1.0), ripple * 0.30 * (1.0 - smoothstep(32.0, 95.0, dist)));
+            float sunSheen = smoothstep(0.2, 0.95, normalize(vWorldPos.xz).y * -1.0) * smoothstep(14.0, 90.0, dist);
+            water += vec3(0.32, 0.20, 0.08) * sunSheen * (0.4 + ripple * 0.6);
+            float shoreWave = sin(dist * 2.2 - uTime * 2.4) * 0.5 + 0.5;
+            float shoreBand = (1.0 - smoothstep(6.0, 14.0, dist)) * smoothstep(0.70, 0.92, shoreWave * n * 1.35);
+            water = mix(water, vec3(0.95, 0.99, 1.0), shoreBand * 0.45);
+            vec3 finalCol = mix(water, uHorizonColor, smoothstep(45.0, 195.0, dist));
+            float alpha = 1.0 - smoothstep(185.0, 290.0, dist);
+            gl_FragColor = vec4(finalCol, alpha);
+          }
+        `,
+      });
+      const cloudFloor = new THREE.Mesh(new THREE.CircleGeometry(310, 72), oceanMat);
       cloudFloor.rotation.x = -Math.PI / 2;
-      cloudFloor.position.y = cloudHeightOffset - 0.55;
+      cloudFloor.position.y = cloudHeightOffset;
       scene.add(cloudFloor);
 
-      const cloudCount = 96;
-      const cloudMesh = new THREE.InstancedMesh(
-        new THREE.DodecahedronGeometry(1.0, 1),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96 }),
-        cloudCount
-      );
+      // Keep empty cloudMesh stub so existing slider code stays error-free
+      const cloudCount = 0;
+      const cloudMesh = new THREE.Group();
       const cloudData = [];
       const cloudDummy = new THREE.Object3D();
-      for (let i = 0; i < cloudCount; i++) {
-        const angle = (i / cloudCount) * Math.PI * 2 + (i % 5) * 0.25;
-        const r = 6.2 + (i % 8) * 3.2 + Math.sin(i * 2.1) * 1.2;
-        cloudData.push({
-          x: Math.cos(angle) * r,
-          baseRelY: (i % 3) * 0.26,
-          z: Math.sin(angle) * r,
-          sx: 2.0 + (i % 4) * 0.95,
-          sy: 0.55 + (i % 3) * 0.22,
-          sz: (2.0 + (i % 4) * 0.95) * 0.85,
-          phase: i * 0.7,
-          speed: 0.2 + (i % 4) * 0.08,
-        });
-      }
       scene.add(cloudMesh);
 
       // Wii Party Shader for mapa.glb
@@ -556,23 +618,549 @@
       let loadedModel = null;
       const customMats = [];
 
+      let autoLeaves = [];
+      let autoPonds = [];
+      let allGrassTufts = [];
+      let allFlowerSpots = [];
+      let grassPaths = [];
+      let grassInstMesh = null;
+      let flowerInstMesh = null;
+      const grassDummy = new THREE.Object3D();
+
+      const PATH_WORLD_EXTENT = 34.0;
+      const PATH_MAX_Y = 10.5;
+      const PATH_LAYERS = 8;
+      const PATH_TILE_PX = 256;
+      const pathMaskCanvas = document.createElement('canvas');
+      pathMaskCanvas.width = PATH_TILE_PX * 4;  // 1024
+      pathMaskCanvas.height = PATH_TILE_PX * 2; // 512
+      const pathMaskTex = new THREE.CanvasTexture(pathMaskCanvas);
+      pathMaskTex.minFilter = THREE.LinearFilter;
+      pathMaskTex.magFilter = THREE.LinearFilter;
+
+      let autoPathEnabled = true;
+      let autoPathWidth = 0.36;
+
+      function redrawPathMask() {
+        const ctx = pathMaskCanvas.getContext('2d');
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, pathMaskCanvas.width, pathMaskCanvas.height);
+        ctx.globalCompositeOperation = 'lighter';
+
+        const drawStamp3D = (x, y, z, r, channel) => {
+          const localU = (x / PATH_WORLD_EXTENT + 0.5) * PATH_TILE_PX;
+          const localV = (z / PATH_WORLD_EXTENT + 0.5) * PATH_TILE_PX;
+          const radPx = (r / PATH_WORLD_EXTENT) * PATH_TILE_PX;
+          if (radPx <= 0.4) return;
+          const rgb = channel === 'green' ? '0, 255, 0' : channel === 'snow' ? '0, 0, 255' : '255, 0, 0';
+
+          for (let layer = 0; layer < PATH_LAYERS; layer++) {
+            const layerY = (layer / (PATH_LAYERS - 1)) * PATH_MAX_Y;
+            const yDist = Math.abs((y ?? 0) - layerY);
+            if (yDist >= 1.35) continue;
+            const yWeight = Math.max(0, 1 - yDist / 1.35);
+
+            const col = layer % 4;
+            const row = Math.floor(layer / 4);
+            const ox = col * PATH_TILE_PX;
+            const oy = row * PATH_TILE_PX;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(ox, oy, PATH_TILE_PX, PATH_TILE_PX);
+            ctx.clip();
+
+            const u = ox + localU;
+            const v = oy + localV;
+            const grad = ctx.createRadialGradient(u, v, radPx * 0.1, u, v, radPx * 1.45);
+            grad.addColorStop(0, `rgba(${rgb}, ${(0.96 * yWeight).toFixed(3)})`);
+            grad.addColorStop(0.35, `rgba(${rgb}, ${(0.68 * yWeight).toFixed(3)})`);
+            grad.addColorStop(0.7, `rgba(${rgb}, ${(0.26 * yWeight).toFixed(3)})`);
+            grad.addColorStop(1, `rgba(${rgb}, 0.0)`);
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(u, v, radPx * 1.45, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        };
+
+        // 1) Auto-path connecting consecutive tiles (skipping any tile with noPath: true!)
+        if (autoPathEnabled && tiles.length >= 2) {
+          for (let i = 0; i < tiles.length - 1; i++) {
+            if (tiles[i].data.noPath || tiles[i + 1].data.noPath) continue;
+            const a = tiles[i].data.pos;
+            const b = tiles[i + 1].data.pos;
+            const dist = Math.hypot(b[0] - a[0], b[2] - a[2]);
+            if (dist > 5.5) continue;
+            const steps = Math.max(4, Math.ceil(dist / 0.25));
+            for (let s = 0; s <= steps; s++) {
+              const t = s / steps;
+              drawStamp3D(
+                a[0] + (b[0] - a[0]) * t,
+                a[1] + (b[1] - a[1]) * t,
+                a[2] + (b[2] - a[2]) * t,
+                autoPathWidth,
+                'path'
+              );
+            }
+          }
+        }
+        if (autoPathEnabled) {
+          for (const tl of tiles) {
+            if (tl.data.noPath) continue;
+            const tp = tl.data.pos;
+            drawStamp3D(tp[0], tp[1], tp[2], (tl.data.radius || 0.24) + autoPathWidth * 0.55, 'path');
+          }
+        }
+
+        // 2) Manual brush strokes ('path' -> Red, 'green' -> Green, 'snow' -> Blue, height-aware!)
+        for (const cp of grassPaths) {
+          const ch = cp.mode === 'green' ? 'green' : cp.mode === 'snow' ? 'snow' : 'path';
+          drawStamp3D(cp.x, cp.y ?? 0, cp.z, cp.r || 1.0, ch);
+        }
+
+        ctx.globalCompositeOperation = 'source-over';
+        pathMaskTex.needsUpdate = true;
+      }
+
+      function createGrassClusterGeo() {
+        const positions = [], uvs = [], indices = [];
+        let vo = 0;
+        for (let b = 0; b < 4; b++) {
+          const ang = (b / 4) * Math.PI + (b % 2) * 0.22;
+          const c = Math.cos(ang), s = Math.sin(ang);
+          const w = 0.095, h = 0.25 + (b % 2) * 0.08, lean = ((b % 2) * 2 - 1) * 0.05;
+          const pts = [
+            [-w * c, 0, -w * s, 0, 0],
+            [w * c, 0, w * s, 1, 0],
+            [-w * 0.6 * c + lean * 0.45, h * 0.54, -w * 0.6 * s + lean * 0.45, 0, 0.55],
+            [w * 0.6 * c + lean * 0.45, h * 0.54, w * 0.6 * s + lean * 0.45, 1, 0.55],
+            [lean, h, lean * 0.7, 0.5, 1],
+          ];
+          for (const [x, y, z, u, v] of pts) { positions.push(x, y, z); uvs.push(u, v); }
+          indices.push(vo, vo + 1, vo + 2, vo + 1, vo + 3, vo + 2, vo + 2, vo + 3, vo + 4);
+          vo += 5;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      const botwGrassMat = new THREE.ShaderMaterial({
+        side: THREE.DoubleSide,
+        uniforms: {
+          uTime: oceanTime,
+          uPathMask: { value: pathMaskTex },
+          uPathExtent: { value: PATH_WORLD_EXTENT },
+          uPathMaxY: { value: PATH_MAX_Y },
+        },
+        vertexShader: `
+          uniform float uTime;
+          varying float vHeight;
+          varying float vTint;
+          varying vec3 vWorldBase;
+          void main() {
+            vHeight = uv.y;
+            vec4 wb = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+            vWorldBase = wb.xyz;
+            vTint = fract(sin(dot(wb.xz, vec2(12.9898, 78.233))) * 43758.5453);
+            vec3 pos = position;
+            pos.x += sin(uTime * 2.1 + wb.x * 0.55 + wb.z * 0.45) * 0.08 * (uv.y * uv.y);
+            pos.z += cos(uTime * 1.4 + wb.x * 0.25 - wb.z * 0.35) * 0.04 * (uv.y * uv.y);
+            gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(pos, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D uPathMask;
+          uniform float uPathExtent;
+          uniform float uPathMaxY;
+          varying float vHeight;
+          varying float vTint;
+          varying vec3 vWorldBase;
+          void main() {
+            vec3 rootCol = vec3(0.32, 0.62, 0.17);
+            vec3 midCol  = mix(vec3(0.44, 0.76, 0.22), vec3(0.52, 0.82, 0.25), vTint);
+            vec3 tipCol  = mix(vec3(0.58, 0.86, 0.29), vec3(0.68, 0.91, 0.34), vTint);
+            vec3 col = mix(rootCol, midCol, smoothstep(0.0, 0.55, vHeight));
+            col = mix(col, tipCol, smoothstep(0.55, 1.0, vHeight));
+            vec2 localUv = clamp(vec2(vWorldBase.x / uPathExtent + 0.5, vWorldBase.z / uPathExtent + 0.5), 0.004, 0.996);
+            float lf = clamp(vWorldBase.y / uPathMaxY * 7.0, 0.0, 7.0);
+            float i0 = floor(lf);
+            float i1 = min(i0 + 1.0, 7.0);
+            vec2 uv0 = (vec2(mod(i0, 4.0), floor(i0 / 4.0)) + localUv) / vec2(4.0, 2.0);
+            vec2 uv1 = (vec2(mod(i1, 4.0), floor(i1 / 4.0)) + localUv) / vec2(4.0, 2.0);
+            uv0.y = 1.0 - uv0.y;
+            uv1.y = 1.0 - uv1.y;
+            vec4 grassMask = mix(texture2D(uPathMask, uv0), texture2D(uPathMask, uv1), lf - i0);
+            if (grassMask.g > 0.02) {
+              vec3 lushCol = mix(vec3(0.14, 0.44, 0.16), vec3(0.28, 0.66, 0.24), vHeight);
+              col = mix(col, lushCol, smoothstep(0.04, 0.72, grassMask.g));
+            }
+            if (grassMask.b > 0.02) {
+              vec3 snowGrass = mix(vec3(0.80, 0.89, 0.97), vec3(0.98, 0.99, 1.0), vHeight);
+              col = mix(col, snowGrass, smoothstep(0.03, 0.65, grassMask.b));
+            }
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+      });
+
+      function rebuildGrassInstances() {
+        redrawPathMask();
+        const isCut = (pt) => {
+          if (
+            grassPaths.some((cp) => {
+              if (cp.mode === 'green' || cp.mode === 'snow') return false;
+              const dx = pt[0] - cp.x, dy = pt[1] - cp.y, dz = pt[2] - cp.z;
+              return dx * dx + dz * dz < cp.r * cp.r && Math.abs(dy) < 1.2;
+            })
+          ) return true;
+          // Auto-clear grass underneath EVERY placed tile (even if noPath is true!)
+          if (
+            tiles.some((t) => {
+              const tp = t.data.pos;
+              const dx = pt[0] - tp[0], dy = pt[1] - tp[1], dz = pt[2] - tp[2];
+              const rad = (t.data.radius || 0.24) + 0.36;
+              return dx * dx + dz * dz < rad * rad && Math.abs(dy) < 0.85;
+            })
+          ) return true;
+          // Auto-clear grass along connected auto-path segments
+          if (autoPathEnabled && tiles.length >= 2) {
+            for (let i = 0; i < tiles.length - 1; i++) {
+              if (tiles[i].data.noPath || tiles[i + 1].data.noPath) continue;
+              const a = tiles[i].data.pos;
+              const b = tiles[i + 1].data.pos;
+              const vx = b[0] - a[0], vz = b[2] - a[2];
+              const lenSq = vx * vx + vz * vz;
+              if (lenSq > 30.25 || lenSq < 0.0001) continue;
+              const t = Math.max(0, Math.min(1, ((pt[0] - a[0]) * vx + (pt[2] - a[2]) * vz) / lenSq));
+              const cx = a[0] + vx * t;
+              const cy = a[1] + (b[1] - a[1]) * t;
+              const cz = a[2] + vz * t;
+              const cutRad = autoPathWidth + 0.04;
+              if ((pt[0] - cx) ** 2 + (pt[2] - cz) ** 2 < cutRad * cutRad && Math.abs(pt[1] - cy) < 0.95) {
+                return true;
+              }
+            }
+          }
+          return false;
+        };
+        if (grassInstMesh) {
+          allGrassTufts.forEach((item, i) => {
+            if (isCut(item.pos)) {
+              grassDummy.position.set(0, -999, 0);
+              grassDummy.scale.setScalar(0.0001);
+            } else {
+              grassDummy.position.set(item.pos[0], item.pos[1], item.pos[2]);
+              grassDummy.rotation.set(0, item.rotY, 0);
+              grassDummy.scale.setScalar(item.scale);
+            }
+            grassDummy.updateMatrix();
+            grassInstMesh.setMatrixAt(i, grassDummy.matrix);
+          });
+          grassInstMesh.instanceMatrix.needsUpdate = true;
+        }
+        if (flowerInstMesh) {
+          allFlowerSpots.forEach((item, i) => {
+            if (isCut(item.pos)) {
+              grassDummy.position.set(0, -999, 0);
+              grassDummy.scale.setScalar(0.0001);
+            } else {
+              grassDummy.position.set(item.pos[0], item.pos[1], item.pos[2]);
+              grassDummy.rotation.set(-Math.PI / 2, i * 0.7, 0);
+              grassDummy.scale.setScalar(item.scale);
+            }
+            grassDummy.updateMatrix();
+            flowerInstMesh.setMatrixAt(i, grassDummy.matrix);
+          });
+          flowerInstMesh.instanceMatrix.needsUpdate = true;
+        }
+      }
+
+      function createPreservedMat(sourceMap, baseColor, opts) {
+        const { isTerrain = false, isWood = false, isBark = false, isTree = false, isStone = false, isWater = false } = opts || {};
+        if (isWater) {
+          return new THREE.ShaderMaterial({
+            side: THREE.DoubleSide,
+            uniforms: { uTime: oceanTime },
+            vertexShader: `varying vec3 vWorldPos; void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vWorldPos=wp.xyz; gl_Position=projectionMatrix*viewMatrix*wp; }`,
+            fragmentShader: `uniform float uTime; varying vec3 vWorldPos; void main(){ float w=sin(vWorldPos.x*5.0+uTime*3.0)*cos(vWorldPos.z*5.0-uTime*2.4); vec3 col=mix(vec3(0.18,0.77,0.95),vec3(0.90,0.99,1.0),smoothstep(0.45,0.95,w*0.5+0.5)*0.45); gl_FragColor=vec4(col,1.0); }`,
+          });
+        }
+        return new THREE.ShaderMaterial({
+          side: THREE.DoubleSide,
+          uniforms: {
+            uMap: { value: sourceMap },
+            uHasMap: { value: sourceMap ? 1.0 : 0.0 },
+            uBaseColor: { value: baseColor || new THREE.Color('#a6855c') },
+            uPathMask: { value: pathMaskTex },
+            uPathExtent: { value: PATH_WORLD_EXTENT },
+            uPathMaxY: { value: PATH_MAX_Y },
+            uLightDir: { value: new THREE.Vector3(0.58, 0.48, -0.68).normalize() },
+            uIsTerrain: { value: isTerrain ? 1.0 : 0.0 },
+            uIsWood: { value: isWood ? 1.0 : 0.0 },
+            uIsBark: { value: isBark ? 1.0 : 0.0 },
+            uIsTree: { value: isTree ? 1.0 : 0.0 },
+            uIsStone: { value: isStone ? 1.0 : 0.0 },
+          },
+          vertexShader: `varying vec2 vUv; varying vec3 vWorldPos; varying vec3 vNormalW; varying vec3 vViewDir; void main(){ vUv=uv; vec4 wp=modelMatrix*vec4(position,1.0); vWorldPos=wp.xyz; vNormalW=normalize(mat3(modelMatrix)*normal); vViewDir=normalize(cameraPosition-wp.xyz); gl_Position=projectionMatrix*viewMatrix*wp; }`,
+          fragmentShader: `
+            uniform sampler2D uMap; uniform float uHasMap; uniform vec3 uBaseColor; uniform sampler2D uPathMask; uniform float uPathExtent; uniform float uPathMaxY;
+            uniform vec3 uLightDir; uniform float uIsTerrain; uniform float uIsWood; uniform float uIsBark; uniform float uIsTree; uniform float uIsStone;
+            varying vec2 vUv; varying vec3 vWorldPos; varying vec3 vNormalW; varying vec3 vViewDir;
+            float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+            float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x),f.y);}
+            void main(){
+              vec3 N=normalize(vNormalW); if (!gl_FrontFacing) N = -N;
+              vec3 V=normalize(vViewDir);
+              vec3 orig = uHasMap > 0.5 ? texture2D(uMap, vUv).rgb : uBaseColor;
+              float isGreenPx = smoothstep(1.05, 1.22, orig.g / max(orig.r, 0.05));
+              float n1 = noise(vWorldPos.xz * 1.15);
+              float n2 = noise(vWorldPos.xz * 4.4);
+              vec3 col = orig;
+
+              if (uIsBark > 0.5 || (uIsTree > 0.5 && isGreenPx < 0.5)) {
+                float barkRidge = sin(vWorldPos.x * 22.0 + vWorldPos.z * 22.0 + noise(vWorldPos.xy * 6.0) * 4.2) * 0.5 + 0.5;
+                float knot = noise(vec2(vWorldPos.x * 5.0 + vWorldPos.z * 5.0, vWorldPos.y * 2.4));
+                col = mix(vec3(0.32, 0.19, 0.11), vec3(0.50, 0.31, 0.18), smoothstep(0.18, 0.85, barkRidge * 0.65 + knot * 0.35));
+              } else if (uIsWood > 0.5) {
+                float grain = sin((vWorldPos.x + vWorldPos.z) * 14.0 + sin(vWorldPos.y * 9.0) * 1.6) * 0.5 + 0.5;
+                float plankVar = noise(vWorldPos.xz * 3.5 + vWorldPos.y * 2.0);
+                col = orig * mix(0.82, 1.14, smoothstep(0.2, 0.85, grain * 0.7 + plankVar * 0.3));
+              } else if (uIsTree > 0.5) {
+                float leafPatch = noise(vWorldPos.xz * 3.2 + vWorldPos.y * 2.2);
+                col = mix(vec3(0.12, 0.44, 0.14), vec3(0.28, 0.68, 0.19), smoothstep(-0.15, 0.78, N.y * 0.58 + leafPatch * 0.42));
+              } else if (uIsStone > 0.5) {
+                float strata = noise(vec2(vWorldPos.y * 2.4 + noise(vWorldPos.xz * 0.9) * 0.9, vWorldPos.x * 0.55 + vWorldPos.z * 0.55));
+                float grain = noise(vWorldPos.xy * 4.2 + vWorldPos.zy * 4.2);
+                col = mix(vec3(0.42, 0.45, 0.50), vec3(0.68, 0.72, 0.77), smoothstep(0.22, 0.80, strata * 0.72 + grain * 0.28));
+                col = mix(col, vec3(0.76, 0.80, 0.84), smoothstep(0.68, 0.95, N.y) * 0.35);
+              } else if (uIsTerrain > 0.5) {
+                float strata = noise(vec2(vWorldPos.y * 1.85 + noise(vWorldPos.xz * 0.55) * 0.9, vWorldPos.x * 0.25 + vWorldPos.z * 0.25));
+                float grain = noise(vWorldPos.xy * 3.2 + vWorldPos.zy * 3.2);
+                vec3 rockCol = mix(vec3(0.60, 0.38, 0.20), vec3(0.80, 0.55, 0.31), smoothstep(0.25, 0.78, strata * 0.75 + grain * 0.25));
+                rockCol = mix(rockCol * 0.75, rockCol, smoothstep(0.0, 1.6, vWorldPos.y));
+                vec3 grassCol = mix(vec3(0.36, 0.76, 0.22), vec3(0.54, 0.88, 0.28), smoothstep(0.25, 0.78, n1 * 0.68 + n2 * 0.32));
+                float topMask = max(isGreenPx * smoothstep(0.35, 0.70, N.y), smoothstep(0.62, 0.80, N.y));
+                col = mix(rockCol, grassCol, topMask);
+
+                vec2 localUv = clamp(vec2(vWorldPos.x / uPathExtent + 0.5, vWorldPos.z / uPathExtent + 0.5), 0.004, 0.996);
+                float lf = clamp(vWorldPos.y / uPathMaxY * 7.0, 0.0, 7.0);
+                float i0 = floor(lf);
+                float i1 = min(i0 + 1.0, 7.0);
+                vec2 uv0 = (vec2(mod(i0, 4.0), floor(i0 / 4.0)) + localUv) / vec2(4.0, 2.0);
+                vec2 uv1 = (vec2(mod(i1, 4.0), floor(i1 / 4.0)) + localUv) / vec2(4.0, 2.0);
+                uv0.y = 1.0 - uv0.y;
+                uv1.y = 1.0 - uv1.y;
+                vec4 maskPx = mix(texture2D(uPathMask, uv0), texture2D(uPathMask, uv1), lf - i0);
+                float flatFactor = smoothstep(0.42, 0.72, N.y);
+
+                float greenRaw = maskPx.g * flatFactor;
+                if (greenRaw > 0.01) {
+                  float greenBlend = smoothstep(0.03, 0.88, greenRaw + (n2 - 0.5) * 0.12 * greenRaw);
+                  vec3 altGreen = mix(vec3(0.18, 0.56, 0.20), vec3(0.30, 0.68, 0.26), n2);
+                  col = mix(col, altGreen, greenBlend);
+                }
+
+                float snowRaw = maskPx.b * flatFactor;
+                if (snowRaw > 0.01) {
+                  float snowBlend = smoothstep(0.03, 0.86, snowRaw + (n2 - 0.5) * 0.14 * snowRaw);
+                  vec3 snowCol = mix(vec3(0.84, 0.91, 0.98), vec3(0.97, 0.99, 1.0), smoothstep(0.2, 0.85, n2 * 0.6 + N.y * 0.4));
+                  col = mix(col, snowCol, snowBlend);
+                }
+
+                float pathRaw = maskPx.r * flatFactor;
+                if (pathRaw > 0.01) {
+                  float organic = pathRaw + (n2 - 0.5) * 0.14 * pathRaw;
+                  float rimBlend = smoothstep(0.02, 0.52, organic);
+                  float coreBlend = smoothstep(0.24, 0.92, organic);
+                  float pebble = smoothstep(0.75, 0.91, noise(vWorldPos.xz * 7.8));
+                  float sandGrain = noise(vWorldPos.xz * 3.4);
+                  vec3 rimCol = mix(vec3(0.68, 0.74, 0.40), vec3(0.82, 0.77, 0.52), sandGrain);
+                  vec3 pathCol = mix(vec3(0.90, 0.81, 0.62), vec3(0.97, 0.90, 0.74), sandGrain);
+                  pathCol = mix(pathCol, vec3(0.76, 0.67, 0.52), pebble * 0.52);
+                  col = mix(col, rimCol, rimBlend * 0.65);
+                  col = mix(col, pathCol, coreBlend);
+                }
+              }
+
+              float ndotl = dot(N, normalize(uLightDir));
+              float cel = 0.76 + smoothstep(-0.2, 0.5, ndotl) * 0.28;
+              vec3 sunTint = mix(vec3(0.92, 0.95, 1.04), vec3(1.06, 1.01, 0.93), smoothstep(-0.15, 0.5, ndotl));
+              col *= cel * sunTint;
+              col += vec3(1.0, 0.94, 0.80) * pow(1.0 - max(dot(N, V), 0.0), 3.2) * 0.14;
+              gl_FragColor = vec4(col, 1.0);
+            }
+          `,
+        });
+      }
+
       loader.load(
-        '/models/mapa.glb',
+        '/models/mapa.glb?v=10',
         (gltf) => {
           loadedModel = gltf.scene;
-          loadedModel.traverse((obj) => {
-            if (obj.isMesh && obj.material) {
-              const wiiMat = createWiiPartyMaterial(obj.material.map || null);
-              obj.material = wiiMat;
-              customMats.push(wiiMat);
-            }
-          });
           const box = new THREE.Box3().setFromObject(loadedModel);
           const size = box.getSize(new THREE.Vector3());
           const center = box.getCenter(new THREE.Vector3());
-          const scale = 18 / (Math.max(size.x, size.y, size.z) || 1);
+          const scale = 27 / (Math.max(size.x, size.y, size.z) || 1);
           loadedModel.scale.setScalar(scale);
           loadedModel.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+          loadedModel.updateMatrixWorld(true);
+
+          // Load preserved grey cartoon rocks on top of the updated terrain
+          fetch('/models/rocks.json?v=1')
+            .then((r) => (r.ok ? r.json() : []))
+            .then((rocks) => {
+              if (!Array.isArray(rocks) || rocks.length === 0) return;
+              const stoneMat = createPreservedMat(null, new THREE.Color('#9ca3af'), { isStone: true });
+              const rocksGroup = new THREE.Group();
+              rocksGroup.name = 'PreservedRocks';
+              for (const rk of rocks) {
+                const g = new THREE.BufferGeometry();
+                g.setAttribute('position', new THREE.Float32BufferAttribute(rk.pos, 3));
+                g.setAttribute('normal', new THREE.Float32BufferAttribute(rk.norm, 3));
+                if (rk.idx) g.setIndex(rk.idx);
+                const m = new THREE.Mesh(g, stoneMat);
+                m.name = rk.name;
+                m.castShadow = true;
+                m.receiveShadow = true;
+                rocksGroup.add(m);
+              }
+              modelRoot.add(rocksGroup);
+            })
+            .catch(() => {});
+
+          const matCache = new Map();
+          const grassTriangles = [];
+          const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
+          const ab = new THREE.Vector3(), ac = new THREE.Vector3(), tn = new THREE.Vector3();
+
+          loadedModel.traverse((obj) => {
+            if (!obj.isMesh) return;
+            const n = (obj.name || obj.parent?.name || '').toLowerCase();
+            if (n.includes('water')) {
+              const wb = new THREE.Box3().setFromObject(obj);
+              detectedWaterY = wb.max.y;
+              cloudHeightOffset = detectedWaterY;
+              cloudFloor.position.y = detectedWaterY;
+              obj.visible = false;
+              return;
+            }
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            const isPond = n.includes('cascada');
+            const isTerrain = n.includes('grass') || n.includes('base') || n.includes('tierra');
+            const isBridgeWood = n.includes('valla') || n.includes('puente') || n.includes('muelle') || n.includes('escalera');
+            const isRockMesh = n.includes('rock') || n.includes('stone');
+            const isTreeMesh = n.includes('arbol') || n.includes('leaves') || n.includes('greenery');
+
+            const mapOneMat = (origMat) => {
+              const mn = (origMat?.name || '').toLowerCase();
+              const sourceMap = origMat?.map || null;
+              const baseColor = origMat?.color ? origMat.color.clone().convertLinearToSRGB() : new THREE.Color('#a6855c');
+              if (sourceMap) { sourceMap.colorSpace = THREE.SRGBColorSpace; sourceMap.needsUpdate = true; }
+              const isBark = (isTreeMesh && (mn.includes('wood') || mn.includes('trunk') || mn.includes('bark'))) || mn === 'wood';
+              const isTree = !isBark && (mn.includes('greenery') || mn.includes('leaves') || isTreeMesh);
+              const isStone = mn.includes('stone') || isRockMesh;
+              const isWood = !isBark && isBridgeWood;
+              const tag = isPond ? 'w' : isBark ? 'bk' : isTree ? 'tr' : isStone ? 'st' : isWood ? 'wd' : isTerrain ? 'te' : 'o';
+              const key = `${sourceMap?.uuid || baseColor.getHexString()}_${tag}`;
+              if (!matCache.has(key)) matCache.set(key, createPreservedMat(sourceMap, baseColor, { isTerrain, isWood, isBark, isTree, isStone, isWater: isPond }));
+              return matCache.get(key);
+            };
+            obj.material = Array.isArray(obj.material) ? obj.material.map(mapOneMat) : mapOneMat(obj.material);
+
+            if (n.includes('arbol') || n.includes('leaves')) {
+              const tb = new THREE.Box3().setFromObject(obj);
+              const tc = tb.getCenter(new THREE.Vector3());
+              const ts = tb.getSize(new THREE.Vector3());
+              for (let k = 0; k < 4; k++) {
+                const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: leafTexture, transparent: true, depthWrite: false }));
+                sp.scale.set(0.24, 0.24, 1);
+                scene.add(sp);
+                autoLeaves.push({ mesh: sp, cx: tc.x, cy: tb.max.y - ts.y * 0.25, cz: tc.z, r: Math.max(0.6, ts.x * 0.55) * (0.45 + (k % 3) * 0.3), phase: (autoLeaves.length * 0.27) % 1, speed: 0.16 + (k % 3) * 0.05 });
+              }
+            } else if (isPond) {
+              const pb = new THREE.Box3().setFromObject(obj);
+              const pc = pb.getCenter(new THREE.Vector3());
+              const ps = pb.getSize(new THREE.Vector3());
+              for (let k = 0; k < 10; k++) {
+                const dm = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), new THREE.MeshBasicMaterial({ color: k % 2 === 0 ? 0xe0faff : 0x38bdf8, transparent: true, opacity: 0.88 }));
+                scene.add(dm);
+                autoPonds.push({ mesh: dm, cx: pc.x, cy: pb.max.y + 0.08, cz: pc.z, ox: Math.sin(k * 2.1) * ps.x * 0.35, oz: Math.cos(k * 1.7) * ps.z * 0.35, phase: (k * 0.13) % 1, speed: 0.45 + (k % 4) * 0.12 });
+              }
+            }
+
+            if (isTerrain) {
+              const geo = obj.geometry;
+              const pa = geo?.attributes?.position;
+              if (pa) {
+                const ia = geo.index;
+                const triCount = ia ? ia.count / 3 : pa.count / 3;
+                for (let t = 0; t < triCount; t++) {
+                  const i0 = ia ? ia.getX(t * 3) : t * 3;
+                  const i1 = ia ? ia.getX(t * 3 + 1) : t * 3 + 1;
+                  const i2 = ia ? ia.getX(t * 3 + 2) : t * 3 + 2;
+                  va.fromBufferAttribute(pa, i0).applyMatrix4(obj.matrixWorld);
+                  vb.fromBufferAttribute(pa, i1).applyMatrix4(obj.matrixWorld);
+                  vc.fromBufferAttribute(pa, i2).applyMatrix4(obj.matrixWorld);
+                  ab.subVectors(vb, va); ac.subVectors(vc, va);
+                  tn.crossVectors(ab, ac);
+                  const area = tn.length() * 0.5;
+                  if (area < 0.005) continue;
+                  tn.normalize();
+                  if (Math.abs(tn.y) > 0.62) grassTriangles.push({ a: [va.x, va.y, va.z], b: [vb.x, vb.y, vb.z], c: [vc.x, vc.y, vc.z], area });
+                }
+              }
+            }
+          });
+
+          // Build dense neat BOTW grass meadow (~5,200 clusters across ALL flat & sloped green surfaces!)
+          let totalArea = 0;
+          grassTriangles.forEach((tr) => (totalArea += tr.area));
+          let seed = 1337;
+          const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+          allGrassTufts = [];
+          allFlowerSpots = [];
+          if (totalArea > 0) {
+            for (const tr of grassTriangles) {
+              const ns = Math.max(0, Math.round((tr.area / totalArea) * 5200));
+              for (let s = 0; s < ns; s++) {
+                let r1 = rand(), r2 = rand();
+                if (r1 + r2 > 1) { r1 = 1 - r1; r2 = 1 - r2; }
+                const r0 = 1 - r1 - r2;
+                const w0 = 0.08 + r0 * 0.76, w1 = 0.08 + r1 * 0.76, w2 = 1 - w0 - w1;
+                const x = tr.a[0] * w0 + tr.b[0] * w1 + tr.c[0] * w2;
+                const y = tr.a[1] * w0 + tr.b[1] * w1 + tr.c[1] * w2;
+                const z = tr.a[2] * w0 + tr.b[2] * w1 + tr.c[2] * w2;
+                if (y <= detectedWaterY + 0.16) continue;
+                allGrassTufts.push({ pos: [x, y, z], rotY: rand() * Math.PI * 2, scale: 0.65 + rand() * 0.42 });
+                if (rand() < 0.032) {
+                  const fPal = [0xffffff, 0xfacc15, 0xef4444, 0x38bdf8, 0xc084fc, 0xf472b6, 0xfb923c];
+                  allFlowerSpots.push({ pos: [x, y + 0.24, z], color: fPal[Math.floor(rand() * fPal.length)], scale: 0.08 + rand() * 0.055 });
+                }
+              }
+            }
+          }
+          if (allGrassTufts.length > 0) {
+            grassInstMesh = new THREE.InstancedMesh(createGrassClusterGeo(), botwGrassMat, allGrassTufts.length);
+            grassInstMesh.frustumCulled = false;
+            scene.add(grassInstMesh);
+          }
+          if (allFlowerSpots.length > 0) {
+            flowerInstMesh = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }), allFlowerSpots.length);
+            const cc = new THREE.Color();
+            allFlowerSpots.forEach((f, i) => flowerInstMesh.setColorAt(i, cc.setHex(f.color)));
+            flowerInstMesh.instanceColor.needsUpdate = true;
+            scene.add(flowerInstMesh);
+          }
+          rebuildGrassInstances();
+
           modelRoot.add(loadedModel);
           loadingBox.style.display = 'none';
 
@@ -694,6 +1282,15 @@
       function createTileObject(data, index) {
         const g = new THREE.Group();
         g.position.set(...data.pos);
+        if (data.rot && Array.isArray(data.rot)) {
+          g.rotation.set(
+            THREE.MathUtils.degToRad(data.rot[0] || 0),
+            THREE.MathUtils.degToRad(data.rot[1] || 0),
+            THREE.MathUtils.degToRad(data.rot[2] || 0)
+          );
+        } else {
+          data.rot = [0, 0, 0];
+        }
         g.userData.editorKind = 'tile';
 
         const r = data.radius || (data.type === 'start' ? 0.56 : data.type === 'summit' ? 0.42 : 0.24);
@@ -953,6 +1550,7 @@
           document.getElementById('insp-tile-type').value = item.data.type;
           document.getElementById('insp-tile-val').value = String(item.data.value || 0);
           document.getElementById('insp-tile-scale').value = String(item.data.radius || 0.24);
+          document.getElementById('insp-tile-path').checked = !item.data.noPath;
         } else if (item.kind === 'wf') {
           const idx = waterfalls.indexOf(item);
           inspTitle.textContent = `Cascada #${idx + 1}`;
@@ -981,8 +1579,13 @@
 
       function setMode(next) {
         editorMode = next;
+        const isBrush = next === 'cut_grass' || next === 'green_grass' || next === 'snow_grass' || next === 'restore_grass';
         document.getElementById('btn-mode-select').classList.toggle('active', next === 'select');
         document.getElementById('btn-mode-tile').classList.toggle('active', next === 'tile');
+        document.getElementById('btn-mode-cut-grass').classList.toggle('active', next === 'cut_grass');
+        document.getElementById('btn-mode-green-grass').classList.toggle('active', next === 'green_grass');
+        document.getElementById('btn-mode-snow-grass').classList.toggle('active', next === 'snow_grass');
+        document.getElementById('btn-mode-restore-grass').classList.toggle('active', next === 'restore_grass');
         document.getElementById('btn-mode-wf').classList.toggle('active', next === 'wf');
         document.getElementById('btn-mode-fire').classList.toggle('active', next === 'fire');
         document.getElementById('btn-mode-snow').classList.toggle('active', next === 'snow');
@@ -990,14 +1593,43 @@
         document.getElementById('btn-mode-mist').classList.toggle('active', next === 'mist');
         document.getElementById('btn-mode-heat').classList.toggle('active', next === 'heat');
         if (next !== 'select') selectItem(null);
+        // In brush modes keep wheel zoom & right-drag pan/orbit active, only disable LEFT-click orbit!
+        orbit.enabled = true;
+        orbit.mouseButtons.LEFT = isBrush ? null : THREE.MOUSE.ROTATE;
         statusBar.textContent =
-          next === 'select'
-            ? 'Seleccionar: haz clic en una casilla, cascada o partícula para mover/rotar en 3 ejes'
-            : `Modo añadir (${next}): haz clic en el mapa para colocarlo`;
+          next === 'cut_grass'
+            ? 'Brocha Camino: clic izquierdo y arrastra para pintar camino de tierra (-/+ cambia tamaño, Ctrl+Z deshace)'
+            : next === 'green_grass'
+              ? 'Brocha Verde: clic izquierdo y arrastra para pintar césped verde intenso (-/+ cambia tamaño)'
+              : next === 'snow_grass'
+                ? 'Brocha Nieve: clic izquierdo y arrastra para pintar nieve blanca y volver blanca la hierba (-/+ cambia tamaño)'
+                : next === 'restore_grass'
+                  ? 'Restaurar Hierba: clic izquierdo y arrastra para borrar trazos y hacer crecer la hierba'
+                  : next === 'select'
+                    ? 'Seleccionar: clic en una casilla, cascada o partícula (Delete borra, W mover, E rotar)'
+                    : `Modo añadir (${next}): haz clic en el mapa para colocarlo`;
       }
 
       document.getElementById('btn-mode-select').addEventListener('click', () => setMode('select'));
       document.getElementById('btn-mode-tile').addEventListener('click', () => setMode('tile'));
+      document.getElementById('btn-mode-cut-grass').addEventListener('click', () => setMode('cut_grass'));
+      document.getElementById('btn-mode-green-grass').addEventListener('click', () => setMode('green_grass'));
+      document.getElementById('btn-mode-snow-grass').addEventListener('click', () => setMode('snow_grass'));
+      document.getElementById('btn-mode-restore-grass').addEventListener('click', () => setMode('restore_grass'));
+      document.getElementById('btn-auto-path').addEventListener('click', () => {
+        autoPathEnabled = !autoPathEnabled;
+        const btn = document.getElementById('btn-auto-path');
+        btn.classList.toggle('active', autoPathEnabled);
+        btn.textContent = `Auto-Camino: ${autoPathEnabled ? 'ON' : 'OFF'}`;
+        rebuildGrassInstances();
+        saveLocal();
+      });
+      document.getElementById('sl-path-w').addEventListener('input', (e) => {
+        autoPathWidth = Number(e.target.value);
+        document.getElementById('val-path-w').textContent = autoPathWidth.toFixed(2);
+        rebuildGrassInstances();
+        saveLocal();
+      });
       document.getElementById('btn-mode-wf').addEventListener('click', () => setMode('wf'));
       document.getElementById('btn-mode-fire').addEventListener('click', () => setMode('fire'));
       document.getElementById('btn-mode-snow').addEventListener('click', () => setMode('snow'));
@@ -1044,6 +1676,7 @@
         selectedItem.mesh.position.z += dz;
         const p = selectedItem.mesh.position;
         selectedItem.data.pos = [Number(p.x.toFixed(2)), Number(p.y.toFixed(2)), Number(p.z.toFixed(2))];
+        if (selectedItem.kind === 'tile') rebuildGrassInstances();
         saveLocal();
       }
       document.getElementById('nudge-xm').addEventListener('click', () => nudge(-0.1, 0, 0));
@@ -1070,6 +1703,13 @@
         if (!selectedItem || selectedItem.kind !== 'tile') return;
         selectedItem.data.radius = Number(e.target.value);
         refreshTileTextures();
+        rebuildGrassInstances();
+        saveLocal();
+      });
+      document.getElementById('insp-tile-path').addEventListener('change', (e) => {
+        if (!selectedItem || selectedItem.kind !== 'tile') return;
+        selectedItem.data.noPath = !e.target.checked;
+        rebuildGrassInstances();
         saveLocal();
       });
 
@@ -1113,6 +1753,7 @@
           if (idx >= 0) tiles.splice(idx, 1);
           tileGroup.remove(target.mesh);
           refreshTileTextures();
+          rebuildGrassInstances();
         } else if (target.kind === 'wf') {
           const idx = waterfalls.indexOf(target);
           if (idx >= 0) waterfalls.splice(idx, 1);
@@ -1125,65 +1766,245 @@
         saveLocal();
       });
 
-      // LocalStorage Auto-Save
+      // LocalStorage Auto-Save (v4 auto-restores recovered 70-tile + 271-paint backup!)
       function saveLocal() {
         const payload = {
           cloudY: cloudHeightOffset,
+          autoPathWidth,
           tiles: tiles.map((t) => t.data),
           waterfalls: waterfalls.map((w) => w.data),
           effects: effects.map((f) => f.data),
+          grassPaths,
         };
-        localStorage.setItem('cumbre_editor_v1', JSON.stringify(payload));
+        localStorage.setItem('cumbre_editor_v4', JSON.stringify(payload));
       }
 
-      const DEFAULT_WATERFALLS = [
-        { pos: [-5.1, 1.12, 2.95], rot: [0, -24, 0], w: 0.45, h: 1.7 },
-        { pos: [2.73, 0.98, 7.14], rot: [2, 0, 0], w: 0.5, h: 2 },
-        { pos: [1.69, 2.02, 4.84], rot: [85, -4, -35], w: 0.95, h: 2.3 },
-        { pos: [-3.98, 1.95, 1.93], rot: [99, 7, 93], w: 1.2, h: 3 },
-        { pos: [-0.61, 2.04, 0.48], rot: [0, 5, 0], w: 0.95, h: 2.3 },
-        { pos: [-0.53, 3.06, -0.49], rot: [-86, 2, 161], w: 0.95, h: 2.3 },
-        { pos: [-0.24, 3.66, -1.54], rot: [0, 45, 0], w: 0.6, h: 1.4 },
-        { pos: [-1.78, 4.47, -4.39], rot: [0, -26, 0], w: 0.95, h: 2.3 },
-        { pos: [-1.81, 4.12, -4.35], rot: [0, -45, 0], w: 0.95, h: 2.3 },
-        { pos: [-1.82, 3.81, -4.37], rot: [0, -47, 0], w: 0.95, h: 2.3 },
-        { pos: [-1.7, 4.15, -4.3], rot: [0, -7, 0], w: 0.95, h: 2.3 },
-        { pos: [-1.69, 6.21, -4.69], rot: [0, -33, 0], w: 0.65, h: 1.7 },
-        { pos: [2.35, 6.1, -4.53], rot: [0, 53, 0], w: 0.75, h: 1.2 },
-        { pos: [1.83, 7.14, -5.62], rot: [90, 8, 41], w: 0.8, h: 1.7 },
-        { pos: [1.37, 7.07, -5.23], rot: [-93, -2, -139], w: 0.95, h: 2.3 },
-      ];
+      const DEFAULT_WATERFALLS = [];
+      const DEFAULT_EFFECTS = [];
 
-      const DEFAULT_EFFECTS = [
-        { pos: [2.5, 3.4, 5.03], rot: [0, 0, 0], fxType: 'leaves', scale: 1 },
-        { pos: [0.18, 8.06, -7.68], rot: [0, 0, 0], fxType: 'snow', scale: 1 },
-        { pos: [-0.96, 6.83, -4.57], rot: [0, 0, 0], fxType: 'snow', scale: 1 },
-        { pos: [1.59, 6.58, -5.04], rot: [0, 0, 0], fxType: 'snow', scale: 1 },
-        { pos: [2.76, 6.23, -3.35], rot: [70, -180, -20], fxType: 'fire', scale: 0.7 },
-        { pos: [-4.25, 2.14, -0.57], rot: [0, 0, 0], fxType: 'leaves', scale: 1 },
-      ];
+      let detectedWaterY = 0.35;
+      async function applySavedData(saved, persist = true) {
+        // Clear existing items cleanly
+        selectItem(null);
+        tiles.forEach((t) => tileGroup.remove(t.mesh));
+        tiles.length = 0;
+        waterfalls.forEach((w) => wfGroup.remove(w.mesh));
+        waterfalls.length = 0;
+        effects.forEach((f) => fxGroup.remove(f.mesh));
+        effects.length = 0;
 
-      function restoreLocal() {
+        cloudHeightOffset = typeof saved.cloudY === 'number' ? saved.cloudY : detectedWaterY;
+        document.getElementById('sl-clouds').value = String(Number(cloudHeightOffset.toFixed(2)));
+        document.getElementById('val-clouds').textContent = cloudHeightOffset.toFixed(2);
+        cloudFloor.position.y = cloudHeightOffset;
+
+        grassPaths = Array.isArray(saved.grassPaths) ? saved.grassPaths : [];
+        if (typeof saved.autoPathWidth === 'number') {
+          autoPathWidth = saved.autoPathWidth;
+          document.getElementById('sl-path-w').value = String(autoPathWidth);
+          document.getElementById('val-path-w').textContent = autoPathWidth.toFixed(2);
+        }
+
+        const wfs = saved.waterfalls?.length ? saved.waterfalls : [];
+        const fxs = saved.effects?.length ? saved.effects : [];
+
+        (saved.tiles || []).forEach((td, i) => tiles.push(createTileObject(td, i)));
+        wfs.forEach((wd) => waterfalls.push(createWaterfallObject(wd)));
+        fxs.forEach((fd) => effects.push(createEffectObject(fd)));
+        refreshTileTextures();
+        rebuildGrassInstances();
+        if (persist) saveLocal();
+      }
+
+      async function restoreLocal() {
         try {
-          const raw = localStorage.getItem('cumbre_editor_v1');
-          const saved = raw ? JSON.parse(raw) : {};
-          cloudHeightOffset = typeof saved.cloudY === 'number' ? saved.cloudY : -0.5;
-          document.getElementById('sl-clouds').value = String(cloudHeightOffset);
-          document.getElementById('val-clouds').textContent = cloudHeightOffset.toFixed(1);
-          cloudFloor.position.y = cloudHeightOffset - 0.55;
-
-          const wfs = saved.waterfalls?.length ? saved.waterfalls : DEFAULT_WATERFALLS.map((w) => ({ ...w, pos: [...w.pos], rot: [...w.rot] }));
-          const fxs = saved.effects?.length ? saved.effects : DEFAULT_EFFECTS.map((f) => ({ ...f, pos: [...f.pos], rot: [...f.rot] }));
-
-          (saved.tiles || []).forEach((td, i) => tiles.push(createTileObject(td, i)));
-          wfs.forEach((wd) => waterfalls.push(createWaterfallObject(wd)));
-          fxs.forEach((fd) => effects.push(createEffectObject(fd)));
-          refreshTileTextures();
-        } catch {
-          DEFAULT_WATERFALLS.forEach((wd) => waterfalls.push(createWaterfallObject({ ...wd, pos: [...wd.pos], rot: [...wd.rot] })));
-          DEFAULT_EFFECTS.forEach((fd) => effects.push(createEffectObject({ ...fd, pos: [...fd.pos], rot: [...fd.rot] })));
+          const rawV4 = localStorage.getItem('cumbre_editor_v4');
+          let saved = rawV4 ? JSON.parse(rawV4) : null;
+          const isEmpty = !saved || !Array.isArray(saved.tiles) || saved.tiles.length === 0;
+          if (isEmpty) {
+            const resp = await fetch('/models/saved_map_v3.json?v=2');
+            if (resp.ok) saved = await resp.json();
+          }
+          if (!saved) saved = {};
+          await applySavedData(saved, isEmpty);
+        } catch (err) {
+          console.error('restoreLocal error:', err);
         }
       }
+
+      document.getElementById('btn-restore-backup').addEventListener('click', async () => {
+        const resp = await fetch('/models/saved_map_v3.json?v=' + Date.now());
+        if (resp.ok) {
+          const data = await resp.json();
+          await applySavedData(data, true);
+          statusBar.textContent = `Copia restaurada: ${tiles.length} casillas, ${grassPaths.length} trazos, ${waterfalls.length} cascadas y ${effects.length} efectos`;
+        }
+      });
+
+      // Live Brush Cursor Ring + Painting + Keyboard Shortcuts (Delete / W / E / Esc)
+      const brushRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.88, 1.0, 32),
+        new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthTest: false })
+      );
+      brushRing.rotation.x = -Math.PI / 2;
+      brushRing.visible = false;
+      scene.add(brushRing);
+
+      let isPaintingBrush = false;
+      function applyBrushAtEvent(e, doPaint = true) {
+        const isBrushMode =
+          editorMode === 'cut_grass' ||
+          editorMode === 'green_grass' ||
+          editorMode === 'snow_grass' ||
+          editorMode === 'restore_grass';
+        if (!isBrushMode || !loadedModel) {
+          brushRing.visible = false;
+          return;
+        }
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObject(loadedModel, true);
+        if (hits.length === 0) {
+          brushRing.visible = false;
+          return;
+        }
+        const pt = hits[0].point;
+        const r = Number(document.getElementById('sl-brush').value) || 1.1;
+        brushRing.visible = true;
+        brushRing.position.set(pt.x, pt.y + 0.08, pt.z);
+        brushRing.scale.setScalar(r);
+        brushRing.material.color.setHex(
+          editorMode === 'cut_grass'
+            ? 0xfde047
+            : editorMode === 'green_grass'
+              ? 0x16a34a
+              : editorMode === 'snow_grass'
+                ? 0xffffff
+                : 0x38bdf8
+        );
+        if (!doPaint) return;
+
+        if (editorMode === 'cut_grass' || editorMode === 'green_grass' || editorMode === 'snow_grass') {
+          const mode = editorMode === 'green_grass' ? 'green' : editorMode === 'snow_grass' ? 'snow' : 'path';
+          const dup = grassPaths.some(
+            (cp) =>
+              (cp.mode || 'path') === mode &&
+              (cp.x - pt.x) ** 2 + (cp.z - pt.z) ** 2 < (r * 0.28) ** 2 &&
+              Math.abs(cp.y - pt.y) < 0.8
+          );
+          if (!dup) {
+            grassPaths.push({
+              x: Number(pt.x.toFixed(2)),
+              y: Number(pt.y.toFixed(2)),
+              z: Number(pt.z.toFixed(2)),
+              r: Number(r.toFixed(2)),
+              mode,
+            });
+            rebuildGrassInstances();
+            saveLocal();
+          }
+        } else {
+          const before = grassPaths.length;
+          grassPaths = grassPaths.filter(
+            (cp) => (cp.x - pt.x) ** 2 + (cp.z - pt.z) ** 2 > (r * 1.15) ** 2 || Math.abs(cp.y - pt.y) > 1.2
+          );
+          if (grassPaths.length !== before) {
+            rebuildGrassInstances();
+            saveLocal();
+          }
+        }
+      }
+      const brushUndoStack = [];
+      function pushBrushUndo() {
+        brushUndoStack.push(grassPaths.map((cp) => ({ ...cp })));
+        if (brushUndoStack.length > 40) brushUndoStack.shift();
+      }
+      function undoBrush() {
+        if (brushUndoStack.length === 0) return;
+        grassPaths = brushUndoStack.pop();
+        rebuildGrassInstances();
+        saveLocal();
+        statusBar.textContent = `Deshecho último trazo de terreno (${brushUndoStack.length} restantes)`;
+      }
+      document.getElementById('btn-undo-brush').addEventListener('click', undoBrush);
+      document.getElementById('btn-clear-paint').addEventListener('click', () => {
+        if (grassPaths.length === 0) return;
+        if (!window.confirm('¿Seguro que quieres borrar toda la pintura del terreno? (Tus casillas NO se borrarán)')) return;
+        pushBrushUndo();
+        grassPaths = [];
+        rebuildGrassInstances();
+        saveLocal();
+        statusBar.textContent = 'Toda la pintura de terreno restaurada (puedes pulsar Ctrl+Z si te arrepientes)';
+      });
+
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        if (
+          e.button === 0 &&
+          (editorMode === 'cut_grass' ||
+            editorMode === 'green_grass' ||
+            editorMode === 'snow_grass' ||
+            editorMode === 'restore_grass')
+        ) {
+          pushBrushUndo();
+          isPaintingBrush = true;
+          applyBrushAtEvent(e, true);
+        }
+      });
+      renderer.domElement.addEventListener('pointermove', (e) => {
+        if (
+          editorMode === 'cut_grass' ||
+          editorMode === 'green_grass' ||
+          editorMode === 'snow_grass' ||
+          editorMode === 'restore_grass'
+        ) {
+          applyBrushAtEvent(e, isPaintingBrush);
+        } else {
+          brushRing.visible = false;
+        }
+      });
+      window.addEventListener('pointerup', () => { isPaintingBrush = false; });
+
+      const slBrush = document.getElementById('sl-brush');
+      const valBrush = document.getElementById('val-brush');
+      function setBrushRadius(next) {
+        const clamped = Math.max(0.2, Math.min(4.5, Math.round(next * 10) / 10));
+        slBrush.value = String(clamped);
+        valBrush.textContent = clamped.toFixed(1);
+        brushRing.scale.setScalar(clamped);
+      }
+      slBrush.addEventListener('input', () => setBrushRadius(Number(slBrush.value)));
+
+      // Keyboard Shortcuts: Ctrl+Z undo brush, [ ] or - + brush size, Delete/Backspace removes selected item, W = Move, E = Rotate, Esc = Deselect
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+        if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+          e.preventDefault();
+          undoBrush();
+          return;
+        }
+        if (e.key === '[' || e.key === '-') {
+          setBrushRadius(Number(slBrush.value) - 0.2);
+          return;
+        }
+        if (e.key === ']' || e.key === '+' || e.key === '=') {
+          setBrushRadius(Number(slBrush.value) + 0.2);
+          return;
+        }
+        if ((e.key === 'Delete' || e.key === 'Backspace') && selectedItem) {
+          e.preventDefault();
+          document.getElementById('insp-delete').click();
+          rebuildGrassInstances();
+        } else if (e.key === 'Escape') {
+          selectItem(null);
+          setMode('select');
+        } else if (e.key === 'w' || e.key === 'W') {
+          transformControls.setMode('translate');
+        } else if (e.key === 'e' || e.key === 'E') {
+          transformControls.setMode('rotate');
+        }
+      });
 
       // Raycasting clicks
       const raycaster = new THREE.Raycaster();
@@ -1236,6 +2057,7 @@
           const item = createTileObject(data, tiles.length);
           tiles.push(item);
           refreshTileTextures();
+          rebuildGrassInstances();
           selectItem(item);
           saveLocal();
         } else if (editorMode === 'wf') {
@@ -1291,8 +2113,8 @@
       const valClouds = document.getElementById('val-clouds');
       slClouds.addEventListener('input', () => {
         cloudHeightOffset = Number(slClouds.value);
-        valClouds.textContent = cloudHeightOffset.toFixed(1);
-        cloudFloor.position.y = cloudHeightOffset - 0.55;
+        valClouds.textContent = cloudHeightOffset.toFixed(2);
+        cloudFloor.position.y = cloudHeightOffset;
         saveLocal();
       });
 
@@ -1318,6 +2140,7 @@
       document.getElementById('btn-copy').addEventListener('click', async () => {
         const payload = {
           cloudY: cloudHeightOffset,
+          autoPathWidth,
           shader: {
             delight: Number(document.getElementById('sl-delight').value) / 100,
             poster: Number(document.getElementById('sl-poster').value) / 100,
@@ -1329,6 +2152,7 @@
           tiles: tiles.map((t) => t.data),
           waterfalls: waterfalls.map((w) => w.data),
           effects: effects.map((f) => f.data),
+          grassPaths,
         };
         await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
         statusBar.textContent = `¡Copiados ${tiles.length} casillas, ${waterfalls.length} cascadas y ${effects.length} efectos!`;
@@ -1400,18 +2224,18 @@
             }
           });
         });
-        for (let i = 0; i < cloudCount; i++) {
-          const c = cloudData[i];
-          cloudDummy.position.set(
-            c.x + Math.sin(t * 0.14 + c.phase) * 0.3,
-            cloudHeightOffset + c.baseRelY + Math.sin(t * c.speed + c.phase) * 0.14,
-            c.z
-          );
-          cloudDummy.scale.set(c.sx, c.sy, c.sz);
-          cloudDummy.updateMatrix();
-          cloudMesh.setMatrixAt(i, cloudDummy.matrix);
-        }
-        cloudMesh.instanceMatrix.needsUpdate = true;
+        autoLeaves.forEach((s) => {
+          const cyc = (t * s.speed + s.phase) % 1;
+          s.mesh.position.set(s.cx + Math.sin(t * 2.0 + s.phase * 12) * s.r, s.cy - cyc * 1.95, s.cz + Math.cos(t * 1.7 + s.phase * 12) * s.r);
+          s.mesh.material.rotation = Math.sin(t * 3.1 + s.phase * 9) * 0.9;
+          s.mesh.material.opacity = Math.sin(cyc * Math.PI) * 0.85;
+        });
+        autoPonds.forEach((s) => {
+          const cyc = (t * s.speed + s.phase) % 1;
+          s.mesh.position.set(s.cx + s.ox + Math.sin(t * 2.6 + s.phase * 10) * 0.14, s.cy + cyc * 0.75, s.cz + s.oz + Math.cos(t * 2.2 + s.phase * 10) * 0.14);
+          s.mesh.scale.setScalar(Math.max(0.01, Math.sin(cyc * Math.PI) * 0.95));
+        });
+        oceanTime.value = t;
         orbit.update();
         renderer.render(scene, camera);
       }

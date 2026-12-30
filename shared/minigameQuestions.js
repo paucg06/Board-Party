@@ -1102,19 +1102,60 @@ export const MINIGAME_BANK = [
     prompt: 'Al dormir, ¿qué lado o postura prefiere la mayoría aquí?',
     options: ['De lado', 'Boca abajo', 'Boca arriba', 'Estrella de mar'],
   },
+
+  // ==================== 5. WHO_MOST_LIKELY (¿QUIÉN ES MÁS PROBABLE QUE...? — 30 preguntas) ====================
+  { id: 'wml-comisaria', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que acabe en comisaría en unas vacaciones?' },
+  { id: 'wml-ex-audio', type: 'who_most_likely', category: 'spicy', prompt: '¿Quién es más probable que mande un audio de 5 minutos llorando a su ex?' },
+  { id: 'wml-millonario', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que se haga millonario con una idea absurda?' },
+  { id: 'wml-tarde-boda', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que llegue tarde a su propia boda?' },
+  { id: 'wml-ghosting', type: 'who_most_likely', category: 'spicy', prompt: '¿Quién es más probable que haga ghosting después de una cita perfecta?' },
+  { id: 'wml-sinpa', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que proponga hacer un sinpa en un restaurante?' },
+  { id: 'wml-tatuaje', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que se haga un tatuaje ridículo de fiesta?' },
+  { id: 'wml-famoso-tik', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que se haga viral por hacer el ridículo?' },
+  { id: 'wml-ligar-camarero', type: 'who_most_likely', category: 'spicy', prompt: '¿Quién es más probable que intente ligar con el camarero o camarera hoy?' },
+  { id: 'wml-perder-vuelo', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que pierda un vuelo por quedarse dormido?' },
+  { id: 'wml-llorar-peli', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que llore con un anuncio de televisión?' },
+  { id: 'wml-trío', type: 'who_most_likely', category: 'spicy', prompt: '¿Quién es más probable que diga que sí a un trío sin pensarlo dos veces?' },
+  { id: 'wml-secta', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que acabe metido en una secta sin darse cuenta?' },
+  { id: 'wml-reality', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que gane La Isla de las Tentaciones o Gran Hermano?' },
+  { id: 'wml-onlyfans', type: 'who_most_likely', category: 'spicy', prompt: '¿Quién es más probable que se abra una cuenta picante si necesitara dinero?' },
+  { id: 'wml-chisme-grupo', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que filtre un secreto del grupo sin querer?' },
+  { id: 'wml-borracho-primero', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que acabe borracho el primero en una fiesta?' },
+  { id: 'wml-mentir-edad', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que mienta sobre su edad o su trabajo para ligar?' },
+  { id: 'wml-dormir-fiesta', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que se quede dormido en mitad de una discoteca?' },
+  { id: 'wml-volver-ex', type: 'who_most_likely', category: 'spicy', prompt: '¿Quién es más probable que vuelva con su ex tóxico por tercera vez?' },
+  { id: 'wml-gastar-todo', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que se gaste el sueldo entero la primera semana?' },
+  { id: 'wml-pelea-bar', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que empiece una discusión absurda con un desconocido?' },
+  { id: 'wml-sugar', type: 'who_most_likely', category: 'spicy', prompt: '¿Quién es más probable que acepte un Sugar Daddy o Sugar Mommy millonario?' },
+  { id: 'wml-stalker', type: 'who_most_likely', category: 'spicy', prompt: '¿Quién es más probable que encuentre el perfil de alguien de hace 8 años en 2 minutos?' },
+  { id: 'wml-superviviente', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que muera el primero en un apocalipsis zombi?' },
+  { id: 'wml-casarse-vegas', type: 'who_most_likely', category: 'spicy', prompt: '¿Quién es más probable que se case en Las Vegas con alguien recién conocido?' },
+  { id: 'wml-robar-senal', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que vuelva a casa de fiesta con una señal de tráfico?' },
+  { id: 'wml-audio-mal', type: 'who_most_likely', category: 'spicy', prompt: '¿Quién es más probable que mande una foto comprometedora al grupo de la familia?' },
+  { id: 'wml-trampas', type: 'who_most_likely', category: 'normal', prompt: '¿Quién es más probable que haga trampas en un juego de mesa y lo niegue a muerte?' },
+  { id: 'wml-estrella-porno', type: 'who_most_likely', category: 'spicy', prompt: '¿Quién es más probable que tenga el historial de incógnito más turbio de esta sala?' },
 ];
 
 export function pickMinigame(mode = 'mix', usedIds = [], playerCount = 2, lastType = null, preferredType = null) {
-  // In 'spicy' mode, ALL minigames are 100% spicy (+18) regardless of tile color!
+  const usedSet = new Set(usedIds || []);
+
+  // In 'spicy' mode, ALL question minigames are 100% spicy (+18)!
   if (mode === 'spicy') {
-    const spicyPool = MINIGAME_BANK.filter((q) => q.type === 'spicy');
-    let unused = spicyPool.filter((q) => !usedIds.includes(q.id));
-    if (unused.length === 0) unused = spicyPool;
-    return unused[Math.floor(Math.random() * unused.length)];
+    const spicyPool = MINIGAME_BANK.filter((q) => q.category === 'spicy' || q.type === 'spicy');
+    const byPref = preferredType ? spicyPool.filter((q) => q.type === preferredType) : spicyPool;
+    const activePool = byPref.length > 0 ? byPref : spicyPool;
+    let unused = activePool.filter((q) => !usedSet.has(q.id));
+    let exhaustedPoolIds = null;
+    if (unused.length === 0) {
+      exhaustedPoolIds = activePool.map((q) => q.id);
+      unused = activePool;
+    }
+    const chosen = unused[Math.floor(Math.random() * unused.length)];
+    return { ...chosen, exhaustedPoolIds };
   }
 
   let pool = MINIGAME_BANK.filter((q) => {
-    if (mode === 'normal' && q.type === 'spicy') return false;
+    if (mode === 'normal' && (q.type === 'spicy' || q.category === 'spicy')) return false;
     return true;
   });
 
@@ -1123,13 +1164,18 @@ export function pickMinigame(mode = 'mix', usedIds = [], playerCount = 2, lastTy
     if (byPreferred.length > 0) pool = byPreferred;
   }
 
-  let unused = pool.filter((q) => !usedIds.includes(q.id));
-  if (unused.length === 0) unused = pool;
+  let unused = pool.filter((q) => !usedSet.has(q.id));
+  let exhaustedPoolIds = null;
+  if (unused.length === 0) {
+    exhaustedPoolIds = pool.map((q) => q.id);
+    unused = pool;
+  }
 
   if (!preferredType && lastType) {
     const differentType = unused.filter((q) => q.type !== lastType);
     if (differentType.length > 0) unused = differentType;
   }
 
-  return unused[Math.floor(Math.random() * unused.length)];
+  const chosen = unused[Math.floor(Math.random() * unused.length)];
+  return { ...chosen, exhaustedPoolIds };
 }
