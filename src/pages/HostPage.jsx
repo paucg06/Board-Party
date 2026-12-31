@@ -31,6 +31,8 @@ export default function HostPage({ onBackHome }) {
   const [hostDisconnected, setHostDisconnected] = useState(false);
   const [connQuality, setConnQuality] = useState('fast'); // 'fast' | 'normal' | 'slow' | 'offline'
   const [pauseMenuOpen, setPauseMenuOpen] = useState(false);
+  const [introSec, setIntroSec] = useState(4);
+  const lastIntroBeepRef = useRef(-1);
 
   useEffect(() => {
     const check = () => {
@@ -55,6 +57,27 @@ export default function HostPage({ onBackHome }) {
       window.removeEventListener('offline', check);
     };
   }, []);
+
+  // 4-second "pip, pip, pip!" countdown before End-of-Round Minigame on Host screen
+  useEffect(() => {
+    if (roomState?.phase !== 'MINIGAME_INTRO' || !roomState?.minigameIntro?.endsAt) {
+      lastIntroBeepRef.current = -1;
+      return;
+    }
+    const endsAt = roomState.minigameIntro.endsAt;
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+      setIntroSec(rem);
+      if (rem !== lastIntroBeepRef.current) {
+        lastIntroBeepRef.current = rem;
+        if (rem > 0) sfx.countdownBeep(rem <= 2);
+        else sfx.minigameStart();
+      }
+    };
+    tick();
+    const id = setInterval(tick, 120);
+    return () => clearInterval(id);
+  }, [roomState?.phase, roomState?.minigameIntro?.endsAt]);
   const prevPhaseRef = useRef(null);
   const prevPlayersCountRef = useRef(0);
   const roomCodeRef = useRef(null);
@@ -994,6 +1017,77 @@ export default function HostPage({ onBackHome }) {
               Esc · Terminar
             </button>
           </div>
+
+          {/* 4-second Warning Countdown before End-of-Round Minigame */}
+          {roomState.phase === 'MINIGAME_INTRO' && roomState.minigameIntro && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                zIndex: 45,
+                background: 'rgba(15, 23, 42, 0.82)',
+                backdropFilter: 'blur(8px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 24,
+              }}
+            >
+              <div
+                className="glass-panel animate-pop"
+                style={{
+                  width: 'min(620px, 94vw)',
+                  padding: '34px 32px',
+                  textAlign: 'center',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 16,
+                  border: '4px solid #f59e0b',
+                }}
+              >
+                <span
+                  className="font-display"
+                  style={{
+                    background: '#f59e0b',
+                    color: '#0f172a',
+                    padding: '6px 18px',
+                    borderRadius: 999,
+                    fontSize: 15,
+                    fontWeight: 800,
+                    letterSpacing: '0.06em',
+                  }}
+                >
+                  ¡ATENCIÓN! MINIJUEGO DE RONDA · 1º = DADO DORADO
+                </span>
+                <h1 style={{ fontSize: 'clamp(30px, 4.2vw, 48px)', color: '#0f172a', lineHeight: 1.1 }}>
+                  {roomState.minigameIntro.title}
+                </h1>
+                <p style={{ fontSize: 18, fontWeight: 800, color: '#475569', maxWidth: 480 }}>
+                  {roomState.minigameIntro.subtitle}
+                </p>
+                <div
+                  className="font-display"
+                  style={{
+                    marginTop: 6,
+                    width: 112,
+                    height: 112,
+                    borderRadius: '50%',
+                    background: introSec <= 1 ? '#16a34a' : '#dc2626',
+                    color: '#ffffff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 56,
+                    fontWeight: 900,
+                    boxShadow: '0 8px 0 rgba(15, 23, 42, 0.25)',
+                  }}
+                >
+                  {introSec > 0 ? introSec : '¡YA!'}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Minigame Overlay */}
           {(roomState.phase === 'MINIGAME_VOTE' || roomState.phase === 'MINIGAME_REVEAL') && (

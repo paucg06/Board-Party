@@ -67,6 +67,7 @@ export class GameManager {
     room.moveTrace = null;
     room.tileEvent = null;
     room.minigame = null;
+    room.minigameIntro = null;
     room.winnerId = null;
     room.turnsSinceMinigame = 0;
     room.returnToTurnReadyAfterMinigame = false;
@@ -154,6 +155,7 @@ export class GameManager {
       diceRoll: room.diceRoll,
       moveTrace: room.moveTrace,
       tileEvent: room.tileEvent,
+      minigameIntro: room.minigameIntro || null,
       minigame: room.minigame
         ? {
             id: room.minigame.id,
@@ -386,6 +388,7 @@ export class GameManager {
     room.moveTrace = null;
     room.tileEvent = null;
     room.minigame = null;
+    room.minigameIntro = null;
     room.winnerId = null;
     room.usedQuestionIds = [];
     room.lastMinigameType = null;
@@ -1419,15 +1422,48 @@ export class GameManager {
     room.currentPlayerIndex = (room.currentPlayerIndex + 1) % room.players.length;
     if (room.currentPlayerIndex === 0) {
       room.turnNumber += 1;
-      // WII PARTY SIGNATURE: End-of-Round Group Minigame! 1st place wins Dado Dorado (4-6) + points!
+      // WII PARTY SIGNATURE: 4-second warning countdown before End-of-Round Group Minigame!
       const pool =
         room.mode === 'spicy'
           ? ['who_most_likely', 'tap_race', 'fastest_finger', 'hot_potato']
           : ACTION_MINIGAMES;
       const choices = pool.filter((t) => t !== room.lastMinigameType);
       const roundType = choices[Math.floor(Math.random() * choices.length)] || 'tap_race';
+      const introMeta = {
+        tap_race: {
+          title: 'CARRERA DE TAPS',
+          subtitle: 'Prepara el dedo en tu móvil para machacar el botón lo más rápido posible.',
+        },
+        fastest_finger: {
+          title: 'REFLEJOS RELÁMPAGO',
+          subtitle: 'Espera al VERDE y pulsa el primero. Si te adelantas quedas eliminado.',
+        },
+        hot_potato: {
+          title: 'BOMBA RELOJ',
+          subtitle: 'Aguanta el máximo posible y pulsa SALTAR antes de que explote.',
+        },
+        who_most_likely: {
+          title: '¿QUIÉN ES MÁS PROBABLE?',
+          subtitle: 'Señala en tu móvil al jugador del grupo que mejor encaje.',
+        },
+      }[roundType] || { title: 'MINIJUEGO DE RONDA', subtitle: 'Prepara tu móvil.' };
+
       room.returnToBeginTurnAfterRoundMinigame = true;
-      this.startMinigame(room, room.players[0], roundType, { isRoundMinigame: true });
+      room.phase = 'MINIGAME_INTRO';
+      room.tileEvent = null;
+      room.minigame = null;
+      room.minigameIntro = {
+        type: roundType,
+        title: introMeta.title,
+        subtitle: introMeta.subtitle,
+        endsAt: Date.now() + 4000,
+      };
+      this.broadcast(room);
+
+      this.schedule(room, () => {
+        room.minigameIntro = null;
+        this.startMinigame(room, room.players[0], roundType, { isRoundMinigame: true });
+      }, 4000);
       return;
     }
     this.beginTurn(room, true);

@@ -472,7 +472,34 @@ export default function PlayerPage({ initialCode = '', onBackHome }) {
 
   const [mgSecondsLeft, setMgSecondsLeft] = useState(25);
   const [revealSecondsLeft, setRevealSecondsLeft] = useState(8);
+  const [introSecondsLeft, setIntroSecondsLeft] = useState(4);
   const lastBeepSecRef = useRef(-1);
+  const lastIntroBeepRef = useRef(-1);
+
+  useEffect(() => {
+    if (roomState?.phase !== 'MINIGAME_INTRO' || !roomState?.minigameIntro?.endsAt) {
+      lastIntroBeepRef.current = -1;
+      return;
+    }
+    const endsAt = roomState.minigameIntro.endsAt;
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+      setIntroSecondsLeft(rem);
+      if (rem !== lastIntroBeepRef.current) {
+        lastIntroBeepRef.current = rem;
+        if (rem > 0) {
+          sfx.countdownBeep(rem <= 2);
+          if (navigator.vibrate) navigator.vibrate(rem <= 2 ? 60 : 35);
+        } else {
+          sfx.minigameStart();
+          if (navigator.vibrate) navigator.vibrate(120);
+        }
+      }
+    };
+    tick();
+    const id = setInterval(tick, 120);
+    return () => clearInterval(id);
+  }, [roomState?.phase, roomState?.minigameIntro?.endsAt]);
 
   useEffect(() => {
     if (roomState?.phase !== 'MINIGAME_REVEAL' || !roomState?.minigame?.revealEndsAt) return;
@@ -1192,6 +1219,50 @@ export default function PlayerPage({ initialCode = '', onBackHome }) {
             </p>
           </div>
         ) : null}
+
+        {roomState.phase === 'MINIGAME_INTRO' && roomState.minigameIntro && (
+          <div className="animate-pop" style={{ textAlign: 'center', padding: '16px 8px', width: '100%' }}>
+            <span
+              className="font-display"
+              style={{
+                display: 'inline-block',
+                background: '#f59e0b',
+                color: '#0f172a',
+                padding: '6px 14px',
+                borderRadius: 999,
+                fontSize: 13,
+                fontWeight: 800,
+              }}
+            >
+              ¡PREPARADOS! MINIJUEGO DE RONDA
+            </span>
+            <h2 style={{ fontSize: 28, marginTop: 12, color: '#ffffff' }}>
+              {roomState.minigameIntro.title}
+            </h2>
+            <p style={{ color: '#cbd5e1', fontWeight: 700, marginTop: 8, fontSize: 15 }}>
+              {roomState.minigameIntro.subtitle}
+            </p>
+            <div
+              className="font-display"
+              style={{
+                margin: '20px auto 0',
+                width: 110,
+                height: 110,
+                borderRadius: '50%',
+                background: introSecondsLeft <= 1 ? '#16a34a' : '#dc2626',
+                color: '#ffffff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 52,
+                fontWeight: 900,
+                boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
+              }}
+            >
+              {introSecondsLeft > 0 ? introSecondsLeft : '¡YA!'}
+            </div>
+          </div>
+        )}
 
         {roomState.phase === 'MINIGAME_VOTE' && mg && (
           <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}>
